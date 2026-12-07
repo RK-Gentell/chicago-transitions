@@ -408,7 +408,7 @@ const HIGH_CODES = new Set(['E15', 'E16F', 'E16A', 'E17', 'E31F', 'E31A']);
 const LEAD_QUIET = new Set(['E8', 'E9', 'E10', 'E13', 'E16A', 'E17', 'E18', 'E19', 'E20', 'E23', 'E25', 'E26', 'E31A']);
 function quietLead(m) {
   if (!st.settings.leadQuiet || !LEAD_QUIET.has(m.code)) return '';
-  if (/^m:E20:lead:/.test(m.key) || /:manual:/.test(m.key)) return '';
+  if (/^m:E20:lead:/.test(m.key) || /^m:E20:.*:tl:/.test(m.key) || /:manual:/.test(m.key)) return '';
   const t = m.task ? taskByKey(m.task) : null;
   const f = (t ? t.fac : m.fac) ? facById(t ? t.fac : m.fac) : null; if (!f) return '';
   const lead = lc(amOf(f));
@@ -509,11 +509,21 @@ function finishTask(t, by, byName) {
   t.status = 'Done'; t.doneBy = by; t.doneByName = byName; t.doneOn = st.today; t.doneAt = nowIso();
   if (by !== t.assignee && t.assignee) mail({ key: 'm:E19:' + t.key, code: 'E19', to: [t.assignee], fac: t.fac, subject: 'Done by ' + byName + ': ' + taskTitle(t), body: `<p>${esc(byName)} finished this.</p>`, link: 'none' });
 }
-function reassign(t, to, byName) {
+// "Transition Lead" in a task's Reassign list (Dec 7 2026): the facility's transition lead, a new facility's schedule lead,
+// or the corporate's transition lead. '' = none known (option not shown).
+function taskLead(t) {
+  if (t.fac) { const f = facById(t.fac); return f ? lc(amOf(f)) : ''; }
+  if (t.nf) { const n = typeof nfById === 'function' ? nfById(t.nf) : null; return n && n.lead ? lc(n.lead) : ''; }
+  if (t.group && t.group !== '__nocorp') { const g = grp(t.group); return g && g.am ? lc(g.am) : ''; }
+  return '';
+}
+// toLead: picked as "Transition Lead": follows the lead if it changes (amTask / t.toLead) and the email goes even with leadQuiet (:tl: key)
+function reassign(t, to, byName, toLead) {
   if (!to || to === t.assignee) return;
-  t.assignee = to; t.amTask = false;
+  t.assignee = to; t.amTask = !!toLead;
+  if (toLead) t.toLead = true; else delete t.toLead;
   t.due = addWork(isWaiting(t) ? t.opensOn : st.today, isAm(to) ? st.settings.amDays : st.settings.helperDays);
-  mail({ key: 'm:E20:' + t.key + ':' + uid(), code: 'E20', to: [to], fac: t.fac, subject: 'Reassigned to you: ' + taskTitle(t), body: `<p>${esc(byName)} reassigned this to you. Due ${fmt(t.due)}.</p>`, task: t.key, cond: { task: t.key } });
+  mail({ key: 'm:E20:' + t.key + ':' + (toLead ? 'tl:' : '') + uid(), code: 'E20', to: [to], fac: t.fac, subject: 'Reassigned to you: ' + taskTitle(t), body: `<p>${esc(byName)} reassigned this to you. Due ${fmt(t.due)}.</p>`, task: t.key, cond: { task: t.key } });
 }
 // reminders and "this task is open now" emails, scheduled ahead of time; the flow sends them on the day
 function ensureTaskMails() {
@@ -1287,6 +1297,15 @@ function run() {
   if (typeof nfRun === 'function') nfRun();
   // David's facilities not scheduled yet: no intake rep until scheduling (on hold too, so it never shows a rep that isn't theirs)
   st.facs.forEach(autoRepPrep);
+  // corporate and new facility tasks reassigned to "Transition Lead" follow the corporate's transition lead / the schedule lead
+  // (facility tasks follow through amTask below, the new facility Schedule task in nfRun)
+  st.tasks.forEach(t => {
+    if (!t.toLead || t.fac || t.type === 'NF_SCHEDULE' || done(t) || t.archived) return;
+    const l = taskLead(t); if (!l || lc(t.assignee) === l) return;
+    const n = t.nf ? nfById(t.nf) : null;
+    t.assignee = l;
+    mail({ key: 'm:E20:' + t.key + ':tl:follow:' + l, code: 'E20', to: [l], subject: 'Reassigned to you: ' + taskTitle(t), body: `<p>You're now the ${n ? 'schedule lead for the new facility <b>' + esc(n.name) + '</b>' : 'transition lead for <b>' + esc(t.group) + '</b>'}, so this task moved to you. Due ${fmt(t.due)}.</p>`, task: t.key, cond: { task: t.key } });
+  });
   const groupsSeen = {};
   st.facs.forEach(f => {
     if (f.hold || f.complete || f.archived) return;
@@ -1564,7 +1583,7 @@ function reopenTask(t, to, by, byName, force, quiet) {
   if (force ? !(t && done(t)) : !canReopen(t)) return 'This task can\'t be put back.';
   (t.history = t.history || []).push({ doneBy: t.doneBy, doneByName: t.doneByName, doneOn: t.doneOn, reopenedBy: by, reopenedByName: byName, reopenedOn: st.today });
   t.status = 'Open'; t.doneBy = ''; t.doneByName = ''; t.doneOn = ''; t.reopened = st.today;
-  if (to) { t.assignee = to; t.amTask = false; }
+  if (to) { t.assignee = to; t.amTask = false; delete t.toLead; }
   t.due = addWork(st.today, isAm(t.assignee) ? st.settings.amDays : st.settings.helperDays);
   // the pumps answer is what the task recorded; undo it so the portal setup shows "not checked yet" again
   if (t.type === 'PUMPS') { const f = facById(t.fac); if (f && f.pumps === 'checked') f.pumps = ''; }

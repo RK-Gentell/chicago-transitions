@@ -54,12 +54,12 @@
     if (!cur || cur.inp !== inp) { close(); const list = document.createElement('div'); list.className = 'combo-list'; list.setAttribute('role', 'listbox'); list.id = inp.id + '_list'; document.body.appendChild(list); cur = { sel, inp, list }; inp.setAttribute('aria-expanded', 'true'); inp.setAttribute('aria-controls', list.id); }
     cur.opts = opts; cur.typed = !!typed;
     const selIdx = opts.findIndex(o => o.value === sel.value && o.value !== '');
-    cur.active = words.length ? (opts.findIndex(o => o.value !== '') ) : Math.max(0, selIdx);
+    cur.active = words.length ? (opts.findIndex(o => o.value !== '' && !o.disabled)) : Math.max(0, selIdx);
     draw(); place();
   }
   function draw() {
     const { list, opts, active, sel } = cur;
-    list.innerHTML = opts.length ? opts.map((o, i) => `<div class="combo-opt${i === active ? ' on' : ''}${o.value === sel.value && o.value !== '' ? ' picked' : ''}${o.value === '' ? ' blank' : ''}" role="option" id="${cur.inp.id}_o${i}" data-i="${i}" aria-selected="${o.value === sel.value}">${esc(o.text)}</div>`).join('') : '<div class="combo-none">No matches</div>';
+    list.innerHTML = opts.length ? opts.map((o, i) => `<div class="combo-opt${i === active ? ' on' : ''}${o.value === sel.value && o.value !== '' ? ' picked' : ''}${o.value === '' ? ' blank' : ''}${o.disabled ? ' dis' : ''}" role="option" aria-disabled="${!!o.disabled}" id="${cur.inp.id}_o${i}" data-i="${i}" aria-selected="${o.value === sel.value}">${esc(o.text)}</div>`).join('') : '<div class="combo-none">No matches</div>';
     if (opts.length && active >= 0) { cur.inp.setAttribute('aria-activedescendant', cur.inp.id + '_o' + active); const el = list.children[active]; if (el) el.scrollIntoView({ block: 'nearest' }); }
   }
   function place() {
@@ -71,7 +71,7 @@
     else { cur.list.style.bottom = ''; cur.list.style.top = (r.bottom + 2) + 'px'; }
   }
   function pick(i) {
-    const { sel, inp } = cur, o = cur.opts[i]; if (!o) return;
+    const { sel, inp } = cur, o = cur.opts[i]; if (!o || o.disabled) return;
     close();
     inp.value = o.value === '' ? '' : o.text;
     if (sel.value !== o.value) { sel.value = o.value; sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); }

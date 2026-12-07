@@ -574,7 +574,7 @@ function taskBody(t, compact) {
   const quick = ui.answer && def.quick && !isDone ? `<div class="card" style="padding:12px;border-color:var(--accent)"><b>Record "${esc(ui.answer)}" for this task?</b><div class="meta">You clicked "${esc(ui.answer)}" in the email.</div><div class="row" style="margin-top:8px"><button class="btn pri" data-quick="${esc(ui.answer)}">Yes, record "${esc(ui.answer)}"</button><button class="btn" data-noquick>No, let me fill the form</button></div></div>` : '';
   if (compact) {
     const more = [mayRemind(t) ? `<div class="row" style="align-items:center;justify-content:space-between"><span class="meta">${(() => { const l = lastReminder(t); return l ? 'Last reminder ' + esc(whenET(remAt(l))) + '.' : 'No reminder sent yet.'; })()}</span>${remindBtn(t)}</div>` : '',
-      `<div class="row" style="align-items:center"><label for="re" class="meta">Reassign to</label><select id="re">${ppl.map(([e, n]) => `<option value="${esc(e)}" ${e === t.assignee ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select><button class="btn sm" id="re_go">Reassign</button></div>`].filter(Boolean).join('');
+      `<div class="row" style="align-items:center"><label for="re" class="meta">Reassign to</label><select id="re">${reassignOpts(t, ppl)}</select><button class="btn sm" id="re_go">Reassign</button></div>`].filter(Boolean).join('');
     const notes = [isHighTask(t) ? 'High importance: the Brightree report is done. Schedule as soon as possible, before the last delivery dates change.' : '', me() !== t.assignee ? 'This is ' + nameOf(t.assignee) + '\'s task. You can finish it anyway. It\'ll say "Done by ' + meName() + '" and ' + nameOf(t.assignee) + ' gets an FYI email.' : '', t.reopened ? 'Put back in the queue ' + fmt(t.reopened) + '. What was entered last time is filled in: change only what was wrong.' : ''].filter(Boolean);
     return `<div class="wbmeta">Due ${fmtS(t.due)}${notes.length ? tip(notes.map(esc).join('<br><br>')) : ''}</div>
   ${quick}
@@ -591,7 +591,13 @@ function taskBody(t, compact) {
   ${f && (f.why || (f.files || []).length) ? `<div class="meta">${f.why ? '<b>Why:</b> ' + esc(f.why) : ''}${(f.files || []).length ? ' · <b>Attachments:</b> ' + f.files.map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>`).join(', ') : ''}</div>` : ''}
   <form id="tf" style="display:flex;flex-direction:column;gap:12px">${def.form(t)}<div id="tf_err"></div><div class="row" style="align-items:center"><button class="btn pri" type="submit">${def.submit ? esc(def.submit(t)) : 'Mark done'}</button>${STORE.mode === 'demo' ? '<button class="btn" type="button" id="tf_ex">Fill example</button>' : ''}</div></form>
   ${mayRemind(t) ? `<div class="card" style="padding:10px"><div class="row" style="align-items:center;justify-content:space-between"><span class="meta">${(() => { const l = lastReminder(t); return l ? 'Last reminder ' + esc(whenET(remAt(l))) + '.' : 'No reminder sent yet.'; })()} ${canRemind(t) ? '' : 'Next one possible ' + esc(whenET(nextReminderAt(t))) + '.'}</span>${remindBtn(t)}</div></div>` : ''}
-  <div class="card" style="padding:10px"><div class="row" style="align-items:center"><label for="re" class="meta">Reassign to</label><select id="re">${ppl.map(([e, n]) => `<option value="${esc(e)}" ${e === t.assignee ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select><button class="btn sm" id="re_go">Reassign</button></div></div>`}`;
+  <div class="card" style="padding:10px"><div class="row" style="align-items:center"><label for="re" class="meta">Reassign to</label><select id="re">${reassignOpts(t, ppl)}</select><button class="btn sm" id="re_go">Reassign</button></div></div>`}`;
+}
+// Reassign list: "Transition Lead" first (the facility's / schedule / corporate lead; grayed out when it's already theirs), then everyone
+function reassignOpts(t, ppl) {
+  const l = taskLead(t), mine = l && lc(t.assignee) === l;
+  const lead = l ? `<option value="__lead"${mine ? ' disabled' : ''}>Transition Lead (${esc(nameOf(l))})${mine ? ': already assigned' : ''}</option>` : '';
+  return lead + ppl.map(([e, n]) => `<option value="${esc(e)}" ${e === t.assignee ? 'selected' : ''}>${esc(n)}</option>`).join('');
 }
 // a done task checked off by mistake: put it back for the same person or someone else
 function reopenCard(t, ppl) {
@@ -793,7 +799,12 @@ document.addEventListener('click', async e => {
     await act(() => { res = markStepsDone(facById(id), keys, me(), meName(), info); if (res.err) return false; }, 'Marked done');
     if (res && res.err) toast(res.err);
     return; }
-  if (T.id === 're_go') { const key = ui.openTask, to = $('#re').value; await act(() => { const t = taskByKey(key); if (!t || to === t.assignee) return false; reassign(t, to, meName()); }, 'Reassigned to ' + nameOf(to)); return; }
+  if (T.id === 're_go') {
+    const key = ui.openTask, pick = $('#re').value, t0 = taskByKey(key), toLead = pick === '__lead', to = toLead ? (t0 ? taskLead(t0) : '') : pick;
+    if (toLead && !to) { toast('This task has no transition lead.'); return; }
+    await act(() => { const t = taskByKey(key); if (!t) return false; const who = toLead ? taskLead(t) : to; if (!who || lc(who) === lc(t.assignee)) return false; reassign(t, who, meName(), toLead); }, 'Reassigned to ' + (toLead ? 'the transition lead, ' : '') + nameOf(to));
+    return;
+  }
   if (T.id === 'bk_go') {
     const sel = [...ui.sel], err = m => { $('#bk_err').innerHTML = '<div class="err">' + esc(m) + '</div>'; };
     const ch = { rep: V('bk_rep'), clin: V('bk_clin'), acct: V('bk_acct'), am: V('bk_am') };

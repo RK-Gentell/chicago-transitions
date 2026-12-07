@@ -280,6 +280,7 @@ h1 .tip{font-size:13px}
 .combo-opt.on{background:var(--accent-soft)}
 .combo-opt.picked{font-weight:600}
 .combo-opt.blank{color:var(--muted)}
+.combo-opt.dis{color:var(--muted);cursor:default}
 .combo-none{padding:6px 10px;color:var(--muted)}
 .ruletbl td.need .combo-in,.ruletbl td.need select{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
 .field.need .combo-in,.field.need select{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
