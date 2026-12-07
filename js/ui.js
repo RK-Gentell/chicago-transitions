@@ -204,7 +204,7 @@ function taskLine(t, showWho, showFac) {
   const f = t.fac ? facById(t.fac) : null, wait = isWaiting(t), over = !wait && st.today > t.due;
  const nfr = t.nf ? nfById(t.nf) : null;
  const where = f ? (showFac ? esc(facName(f)) + (chiName(f) ? ' (Chicago: ' + esc(f.name) + ')' : '') : esc(f.group)) : nfr ? (showFac ? esc(nfr.name) : esc(nfr.group)) + ' · new facility' : esc(t.group === '__nocorp' ? '' : (showFac ? 'Whole corporate' : t.group));
-  return `<div class="task ${wait ? 'wait' : ''} ${over ? 'over' : ''}" data-task="${esc(t.key)}" tabindex="0"><div style="min-width:0"><div class="t">${esc(taskTitle(t))}</div>${t.type === 'PUMPS' ? `<div class="m pumprule">${esc(PUMP_RULE)}</div>` : ''}<div class="m">${where}${showWho ? ' · <b>' + esc(nameOf(t.assignee)) + '</b>' : ''}${f ? ' · ' + facLink(f) : ''}</div></div><div class="r">${isHighTask(t) ? HIGH_PILL : ''}${wait ? '<span class="pill p-chi">Starts ' + fmtS(t.opensOn) + '</span>' : over ? '<span class="pill p-hold">Overdue</span>' : ''}<div>Due ${fmtS(t.due)}</div>${showWho ? remindBtn(t) : ''}</div></div>`;
+  return `<div class="task ${wait ? 'wait' : ''} ${over ? 'over' : ''}" data-task="${esc(t.key)}" tabindex="0"><div style="min-width:0"><div class="t">${esc(taskTitle(t))}</div>${t.type === 'PUMPS' ? `<div class="m pumprule">${esc(PUMP_RULE)}</div>` : ''}${noteMark(t)}<div class="m">${where}${showWho ? ' · <b>' + esc(nameOf(t.assignee)) + '</b>' : ''}${f ? ' · ' + facLink(f) : ''}</div></div><div class="r">${isHighTask(t) ? HIGH_PILL : ''}${wait ? '<span class="pill p-chi">Starts ' + fmtS(t.opensOn) + '</span>' : over ? '<span class="pill p-hold">Overdue</span>' : ''}<div>Due ${fmtS(t.due)}</div>${showWho ? remindBtn(t) : ''}</div></div>`;
 }
 
 // ---------- page ----------
@@ -579,19 +579,35 @@ function taskBody(t, compact) {
     return `<div class="wbmeta">Due ${fmtS(t.due)}${notes.length ? tip(notes.map(esc).join('<br><br>')) : ''}</div>
   ${quick}
   ${f && (f.files || []).length ? `<div class="meta">${(f.files || []).length ? '<b>Attachments:</b> ' + f.files.map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>`).join(', ') : ''}</div>` : ''}
+  ${taskNotesBox(t)}
   <form id="tf" style="display:flex;flex-direction:column;gap:12px">${def.form(t)}<div id="tf_err"></div><div class="row" style="align-items:center"><button class="btn pri" type="submit">${def.submit ? esc(def.submit(t)) : 'Mark done'}</button>${STORE.mode === 'demo' ? '<button class="btn" type="button" id="tf_ex">Fill example</button>' : ''}</div></form>
   <details class="wmore"><summary>Reassign${mayRemind(t) ? ' or remind' : ''}</summary>${more}</details>`;
   }
-  return `  ${isDone ? `<div class="okmsg">${t.status === 'Not needed' ? 'Not needed anymore' : 'Done by <b>' + esc(t.doneByName || nameOf(t.doneBy)) + '</b>'} on ${fmt(t.doneOn)}${t.doneBy && t.doneBy !== t.assignee ? ' (assigned to ' + esc(nameOf(t.assignee)) + ')' : ''}${t.closedOnFac ? ', marked done on the facility page' : ''}.</div>${reopenCard(t, ppl)}` : `
+  return `  ${isDone ? `<div class="okmsg">${t.status === 'Not needed' ? 'Not needed anymore' : 'Done by <b>' + esc(t.doneByName || nameOf(t.doneBy)) + '</b>'} on ${fmt(t.doneOn)}${t.doneBy && t.doneBy !== t.assignee ? ' (assigned to ' + esc(nameOf(t.assignee)) + ')' : ''}${t.closedOnFac ? ', marked done on the facility page' : ''}.</div>${taskNotesBox(t)}${reopenCard(t, ppl)}` : `
   ${t.reopened ? `<div class="note">Put back in the queue ${fmt(t.reopened)}${(t.history || []).length ? ' by ' + esc(t.history[t.history.length - 1].reopenedByName) : ''}. What was entered last time is filled in below: change only what was wrong.</div>` : ''}
   ${quick}
   ${me() !== t.assignee ? `<div class="instr">This is ${esc(nameOf(t.assignee))}'s task. You can finish it anyway. It'll say "Done by ${esc(meName())}" and ${esc(nameOf(t.assignee))} gets an FYI email.</div>` : ''}
   ${isWaiting(t) ? `<div class="note">Starts ${fmt(t.opensOn)}. You can do it now if it's ready.</div>` : ''}
   ${leadTaskNotes(t, f) ? noteBox(f, 'task') : ''}
   ${f && (f.why || (f.files || []).length) ? `<div class="meta">${f.why ? '<b>Why:</b> ' + esc(f.why) : ''}${(f.files || []).length ? ' · <b>Attachments:</b> ' + f.files.map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>`).join(', ') : ''}</div>` : ''}
+  ${taskNotesBox(t)}
   <form id="tf" style="display:flex;flex-direction:column;gap:12px">${def.form(t)}<div id="tf_err"></div><div class="row" style="align-items:center"><button class="btn pri" type="submit">${def.submit ? esc(def.submit(t)) : 'Mark done'}</button>${STORE.mode === 'demo' ? '<button class="btn" type="button" id="tf_ex">Fill example</button>' : ''}</div></form>
   ${mayRemind(t) ? `<div class="card" style="padding:10px"><div class="row" style="align-items:center;justify-content:space-between"><span class="meta">${(() => { const l = lastReminder(t); return l ? 'Last reminder ' + esc(whenET(remAt(l))) + '.' : 'No reminder sent yet.'; })()} ${canRemind(t) ? '' : 'Next one possible ' + esc(whenET(nextReminderAt(t))) + '.'}</span>${remindBtn(t)}</div></div>` : ''}
   <div class="card" style="padding:10px"><div class="row" style="align-items:center"><label for="re" class="meta">Reassign to</label><select id="re">${reassignOpts(t, ppl)}</select><button class="btn sm" id="re_go">Reassign</button></div></div>`}`;
+}
+// task notes: the list + (open tasks) a box to add one. Kept on the task whoever it's assigned to.
+function taskNotesBox(t) {
+  const ns = taskNotes(t), open = !done(t);
+  if (!ns.length && !open) return '';
+  return `<div class="card tnotes" style="padding:10px"><b>Task notes</b>${tip('Notes stay on this task, even if it\'s reassigned. The person it\'s reassigned to sees them in the "Reassigned to you" email.')}
+  ${ns.length ? `<div class="tnlist">${ns.map(n => `<div class="tn"><div class="meta">${esc(n.byName || nameOf(n.by))} · ${fmtS(n.on)}</div><div class="tnt">${esc(n.text)}</div></div>`).join('')}</div>` : '<div class="meta">No notes yet.</div>'}
+  ${open ? `<div class="field" style="margin-top:6px"><label for="tn_text" class="meta">Add a note</label><textarea id="tn_text" rows="2" style="min-height:48px"></textarea></div><div class="row"><button type="button" class="btn sm" id="tn_add">Add note</button></div>` : ''}</div>`;
+}
+// latest note, short, for task cards
+function noteMark(t) {
+  const ns = taskNotes(t); if (!ns.length) return '';
+  const l = ns[ns.length - 1], full = (l.byName || nameOf(l.by)) + ', ' + fmtS(l.on) + ': ' + l.text;
+  return `<div class="tnmark" title="${esc(full)}">✎ ${ns.length > 1 ? ns.length + ' notes · ' : ''}${esc(l.text.length > 60 ? l.text.slice(0, 57) + '…' : l.text)}</div>`;
 }
 // Reassign list: "Transition Lead" first (the facility's / schedule / corporate lead; grayed out when it's already theirs), then everyone
 function reassignOpts(t, ppl) {
@@ -799,6 +815,15 @@ document.addEventListener('click', async e => {
     await act(() => { res = markStepsDone(facById(id), keys, me(), meName(), info); if (res.err) return false; }, 'Marked done');
     if (res && res.err) toast(res.err);
     return; }
+  if (T.id === 'tn_add') {
+    const key = ui.openTask, text = ($('#tn_text') || {}).value || '';
+    if (!text.trim()) { toast('Type a note first.'); return; }
+    let err = ''; const keep = snapForm('#tf'); // what's typed in the task form so far stays after the redraw
+    await act(() => { const t = taskByKey(key); err = addTaskNote(t, me(), meName(), text); if (err) return false; }, 'Note added');
+    if (err) { toast(err); return; }
+    Object.entries(keep).forEach(([id, v]) => { const el = document.getElementById(id); if (!el || !el.closest('#tf')) return; if (el.type === 'checkbox') el.checked = v; else if (el.type !== 'file') el.value = v; if (el.tagName === 'SELECT') { const w = el.closest('.combo'), ci = w && w.querySelector('.combo-in'); if (ci) ci.value = el.selectedIndex >= 0 && el.value !== '' ? el.options[el.selectedIndex].text : ''; } });
+    return;
+  }
   if (T.id === 're_go') {
     const key = ui.openTask, pick = $('#re').value, t0 = taskByKey(key), toLead = pick === '__lead', to = toLead ? (t0 ? taskLead(t0) : '') : pick;
     if (toLead && !to) { toast('This task has no transition lead.'); return; }

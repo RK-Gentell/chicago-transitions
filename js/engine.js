@@ -509,6 +509,20 @@ function finishTask(t, by, byName) {
   t.status = 'Done'; t.doneBy = by; t.doneByName = byName; t.doneOn = st.today; t.doneAt = nowIso();
   if (by !== t.assignee && t.assignee) mail({ key: 'm:E19:' + t.key, code: 'E19', to: [t.assignee], fac: t.fac, subject: 'Done by ' + byName + ': ' + taskTitle(t), body: `<p>${esc(byName)} finished this.</p>`, link: 'none' });
 }
+// task notes (Dec 7 2026): a running list on the task ({ by, byName, on, at, text }); stays with the task when it's reassigned
+const taskNotes = t => (t && t.notes) || [];
+function addTaskNote(t, by, byName, text) {
+  text = String(text || '').trim();
+  if (!t) return 'Task not found.';
+  if (done(t)) return 'This task is done. Notes can only be added to open tasks.';
+  if (!text) return 'Type a note first.';
+  (t.notes = t.notes || []).push({ by, byName, on: st.today, at: nowIso(), text });
+  return '';
+}
+function taskNotesMail(t) {
+  const ns = taskNotes(t); if (!ns.length) return '';
+  return '<p><b>Notes on this task:</b></p><ul>' + ns.map(n => `<li>${esc(n.byName || nameOf(n.by))}, ${fmt(n.on)}: ${esc(n.text).replace(/\n/g, '<br>')}</li>`).join('') + '</ul>';
+}
 // "Transition Lead" in a task's Reassign list (Dec 7 2026): the facility's transition lead, a new facility's schedule lead,
 // or the corporate's transition lead. '' = none known (option not shown).
 function taskLead(t) {
@@ -523,7 +537,7 @@ function reassign(t, to, byName, toLead) {
   t.assignee = to; t.amTask = !!toLead;
   if (toLead) t.toLead = true; else delete t.toLead;
   t.due = addWork(isWaiting(t) ? t.opensOn : st.today, isAm(to) ? st.settings.amDays : st.settings.helperDays);
-  mail({ key: 'm:E20:' + t.key + ':' + (toLead ? 'tl:' : '') + uid(), code: 'E20', to: [to], fac: t.fac, subject: 'Reassigned to you: ' + taskTitle(t), body: `<p>${esc(byName)} reassigned this to you. Due ${fmt(t.due)}.</p>`, task: t.key, cond: { task: t.key } });
+  mail({ key: 'm:E20:' + t.key + ':' + (toLead ? 'tl:' : '') + uid(), code: 'E20', to: [to], fac: t.fac, subject: 'Reassigned to you: ' + taskTitle(t), body: `<p>${esc(byName)} reassigned this to you. Due ${fmt(t.due)}.</p>${taskNotesMail(t)}`, task: t.key, cond: { task: t.key } });
 }
 // reminders and "this task is open now" emails, scheduled ahead of time; the flow sends them on the day
 function ensureTaskMails() {
@@ -1304,7 +1318,7 @@ function run() {
     const l = taskLead(t); if (!l || lc(t.assignee) === l) return;
     const n = t.nf ? nfById(t.nf) : null;
     t.assignee = l;
-    mail({ key: 'm:E20:' + t.key + ':tl:follow:' + l, code: 'E20', to: [l], subject: 'Reassigned to you: ' + taskTitle(t), body: `<p>You're now the ${n ? 'schedule lead for the new facility <b>' + esc(n.name) + '</b>' : 'transition lead for <b>' + esc(t.group) + '</b>'}, so this task moved to you. Due ${fmt(t.due)}.</p>`, task: t.key, cond: { task: t.key } });
+    mail({ key: 'm:E20:' + t.key + ':tl:follow:' + l, code: 'E20', to: [l], subject: 'Reassigned to you: ' + taskTitle(t), body: `<p>You're now the ${n ? 'schedule lead for the new facility <b>' + esc(n.name) + '</b>' : 'transition lead for <b>' + esc(t.group) + '</b>'}, so this task moved to you. Due ${fmt(t.due)}.</p>${taskNotesMail(t)}`, task: t.key, cond: { task: t.key } });
   });
   const groupsSeen = {};
   st.facs.forEach(f => {

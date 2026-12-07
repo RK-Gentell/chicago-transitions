@@ -79,7 +79,7 @@ function wHead(k) {
 }
 function wCard(k, mine) {
   const h = wHead(k); if (!h) return '';
-  const rows = mine.map(t => { const l = wLate(t); return `<div class="wstep ready ${l === 'Overdue' ? 'late' : ''}"><span class="nm">${esc(wShort(t))}</span><span class="pill p-ready">Ready</span></div>`; });
+  const rows = mine.map(t => { const l = wLate(t); return `<div class="wstep ready ${l === 'Overdue' ? 'late' : ''}"><span class="nm">${esc(wShort(t))}${taskNotes(t).length ? ` <span class="tnicon" title="${esc(taskNotes(t).map(n => (n.byName || nameOf(n.by)) + ': ' + n.text).join('\n'))}">✎</span>` : ''}</span><span class="pill p-ready">Ready</span></div>`; });
   if (h.f) wWaits(h.f).forEach(x => rows.push(`<div class="wstep"><span class="nm">${esc(x.n)}</span><span class="wrow-r"><span class="pill ${x.k === 'wait' ? 'p-wwait' : 'p-wother'}" title="Waiting on ${esc(x.who)}">Waiting on ${esc(x.who)}</span>${x.e3 ? e3RemindLink(h.f) : ''}</span></div>`));
   const shown = rows.length > W_ROWS ? rows.slice(0, W_ROWS - 1).join('') + `<div class="wmore-row">+${rows.length - W_ROWS + 1} more. Open to see all</div>` : rows.join('') || '<div class="wmore-row">Nothing open right now.</div>';
   const doneList = h.f ? wDoneSteps(h.f) : [];
@@ -170,7 +170,7 @@ function qCard(t) {
     const yes = (ui.qGdd || {})[t.key];
     act = `<div class="wyn" role="group" aria-label="Did it get orders from GDD?"><button type="button" class="${yes ? 'on' : ''}" data-qgdd="${esc(t.key)}" data-v="Yes">Yes</button><button type="button" data-qgdd="${esc(t.key)}" data-v="No">No</button></div>${yes ? `<div class="field"><label for="qw_${esc(t.key)}">Which warehouse?</label><select id="qw_${esc(t.key)}"><option value="" disabled selected hidden>Pick one</option>${(st.settings.warehouses || []).map(w => `<option>${esc(w)}</option>`).join('')}</select></div><div><button type="button" class="btn pri sm" data-qgddsave="${esc(t.key)}">Save</button></div><div class="qerr" id="qe_${esc(t.key)}"></div>` : ''}`;
   } else act = `<div><button type="button" class="btn sm pri" data-task="${esc(t.key)}">Open</button></div>`;
-  return `<div class="wqcard" data-qcard="${esc(t.key)}"><div><div class="wqh"><h3>${esc(x.title)}</h3><span class="wage ${late ? 'old' : ''}">${late ? 'Overdue' : age ? 'Waiting ' + age + (age === 1 ? ' day' : ' days') : 'New today'}</span></div>${x.lines.map(l => `<div class="wsub">${esc(l)}</div>`).join('')}${x.d ? `<div class="wsub">DOS ${fmtS(x.d.dos)}</div>` : ''}</div><div class="wqact">${act}</div></div>`;
+  return `<div class="wqcard" data-qcard="${esc(t.key)}"><div><div class="wqh"><h3>${esc(x.title)}</h3><span class="wage ${late ? 'old' : ''}">${late ? 'Overdue' : age ? 'Waiting ' + age + (age === 1 ? ' day' : ' days') : 'New today'}</span></div>${x.lines.map(l => `<div class="wsub">${esc(l)}</div>`).join('')}${x.d ? `<div class="wsub">DOS ${fmtS(x.d.dos)}</div>` : ''}${noteMark(t)}</div><div class="wqact">${act}</div></div>`;
 }
 // card answered: turns green for a moment, fades, then the save runs (the card is gone after the save)
 async function qFinish(key, fn, label) {
