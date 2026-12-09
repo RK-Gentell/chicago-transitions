@@ -126,7 +126,7 @@ function wStands(f) {
   return `<details class="wsect"><summary>Where it stands</summary><div class="in">${rows.join('') || '<div class="meta">Nothing yet.</div>'}</div></details>`;
 }
 function wDetails(f) {
-  const kv = [['Chicago name', f.name], ['Address', f.address], ['Corporate', f.group], ['Intake rep', nameOf(f.rep) || (autoPending(f) ? 'Picked at scheduling' : '')], ['Clinical rep', nameOf(f.clin)], ['Account manager', nameOf(acctOf(f))], ['Transition lead', nameOf(amOf(f))],
+  const kv = [['Chicago name', f.name], ['Address', f.address], ['Corporate', f.group], ['Intake rep', nameOf(f.rep) || (autoPending(f) ? 'Picked at scheduling' : '')], ['Clinical rep', nameOf(f.clin)], ['Account manager', nameOf(acctOf(f))], ['Marketing rep', mktName(mktOf(f))], ['Transition lead', nameOf(amOf(f))],
     ['Wound rep', f.wound && f.wound.name], ['Regional', f.regional && f.regional.name], ['Gentell WC Transition Lead', ctlSet(f) ? ctlShow(f) : ''], ['Areas of care', AREAS.filter(a => FG(f).cov[a]).map(a => a + ': ' + FG(f).cov[a]).join(' · ')],
     ['GDD', f.gdd ? f.gdd + (f.gddWh ? ' (' + f.gddWh + ')' : '') : ''], ['Why', f.why]].filter(x => x[1]);
   const files = (f.files || []).length ? `<div>Attachments</div><div>${f.files.map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>`).join(', ')}</div>` : '';

@@ -364,3 +364,10 @@ Waiting tasks (`isWaiting`: `opensOn` after today) are left out of "My tasks", "
 - "Task notes" box (`taskNotesBox`, ui.js) above the form in the task drawer and the My work panel: list + "Add a note" (`tn_text`) + "Add note" (`tn_add`). What's typed in the task form so far is put back after the save (`snapForm` before, restored after).
 - "Reassigned to you" (E20, incl. the "Transition Lead" follow email) lists the notes (`taskNotesMail`, Raizy approved). No other email has them.
 - Cards: latest note (`noteMark`) on the non-lead My tasks cards and the old My tasks list; ✎ with all notes on hover on the lead's My work card rows.
+
+## Marketing rep (Dec 9 2026)
+- `f.mkt` = the facility's marketing rep (email); missing / '' = none (older facilities have none, nothing changes for them). Only Zevi Hofstatter can be picked (`MKT_REPS` in engine.js: matched by name on the Team list, else zevi@gentell.com). `mktList` / `mktOpts` / `mktName`; `mktSel` (ui.js) = the box, blank option "None".
+- `mktOf(f)` = `f.mkt`, else the corporate's `g.mkt` (corporate page "Rep rule" card, `ge_mkt`; blank = none). Not part of `RULE_POS` / `ruleNeeds`, so it never puts a facility on "Pick the reps".
+- Request form "GNS Lakewood roles" → "Marketing rep" (`rq_mkt`). Bulk upload column "Marketing rep" (blank = none, anything but Zevi is an error). Edit details (`fd_mkt`; like the other reps, once set it can't be cleared, only changed). Tracker "Change selected" (`bk_mkt`, `bulkEdit` ch.mkt). Tracker CSV column "Marketing rep" (after Account manager). Facility page, My work Details and corporate cards show it.
+- Portal: portal setup lists `"Marketing Rep"` (Zevi or "None. Leave it blank"). `portalVals` has `mkt`, so a change after portal setup goes on "Update the portal" like Account Manager. Facilities whose portal setup was done before get it added to their snapshot silently (no update task).
+- No emails changed.
