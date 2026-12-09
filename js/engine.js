@@ -216,7 +216,8 @@ function acctOf(f) { return f.acct || (f.group ? G(f).acct : '') || ''; }
 const MKT_REPS = [['Zevi Hofstatter', 'zevi@gentell.com']];
 const mktList = () => MKT_REPS.map(([n, e]) => { const p = (st.settings.people || []).find(x => lc(x.name) === lc(n) && validEmail(x.email)); return [lc(p ? p.email : e), n]; });
 const mktName = e => { const m = e && mktList().find(x => x[0] === lc(e)); return m ? m[1] : nameOf(e); };
-function mktOf(f) { return f.mkt || (f.group ? G(f).mkt : '') || ''; }
+// f.mkt '' = set to None by hand (wins over the corporate's); no f.mkt at all = the corporate's
+function mktOf(f) { return (typeof f.mkt === 'string' ? f.mkt : (f.group ? G(f).mkt : '')) || ''; }
 const mktOpts = cur => { const o = mktList(); return cur && !o.some(x => x[0] === lc(cur)) ? [...o, [cur, mktName(cur) || cur]] : o; };
 function FG(f) { const g = G(f); return Object.assign({}, g, { cov: Object.assign({}, g.cov || {}, f.cov || {}) }); }
 // every area except wound care is "Covered Only" or "Don't Supply" → the default Tier 2 price table, nobody has to pick one
@@ -2025,7 +2026,7 @@ function editFacilityCheck(f, v) {
   const errs = [
     blank(f.name, v.name, 'Facility name'), blank(f.portalName, v.pn, 'Portal name'), blank(f.address, v.addr, 'Address'),
     autoPending(Object.assign({}, f, { acct: v.acct || f.acct })) ? '' : blank(f.rep, v.rep, 'Intake rep'), // David's facilities: picked at scheduling
-    blank(f.clin, v.clin, 'Clinical rep'), blank(f.acct, v.acct, 'Account manager'), blank(f.am, v.am, 'Transition lead'), blank(f.mkt, v.mkt, 'Marketing rep'),
+    blank(f.clin, v.clin, 'Clinical rep'), blank(f.acct, v.acct, 'Account manager'), blank(f.am, v.am, 'Transition lead'),
     v.why !== undefined ? blank(f.why, v.why, 'Reason for transition') : ''
   ];
   for (const [k, label] of [['wound', 'Wound and Product Specialist'], ['regional', 'Regional Manager'], ['ctl', 'Gentell WC Transition Lead']]) {
@@ -2052,7 +2053,7 @@ function editFacility(f, v, by, byName) {
   if (v.pn && !f.inPortal && v.pn !== (f.portalName || '')) { f.inPortal = true; f.addedOnFac = byName; closed.push(...closeFilled(f, ['PORTAL_ADD'], by, byName)); }
   f.name = v.name || f.name; if (v.pn) f.portalName = v.pn;
   if (v.addr) { f.address = v.addr; f.state = state; }
-  if (v.rep) f.rep = v.rep; if (v.clin) f.clin = v.clin; if (v.acct) f.acct = v.acct; if (v.am) f.am = v.am; if (v.mkt) f.mkt = v.mkt;
+  if (v.rep) f.rep = v.rep; if (v.clin) f.clin = v.clin; if (v.acct) f.acct = v.acct; if (v.am) f.am = v.am; if (v.mkt !== undefined) f.mkt = v.mkt; // marketing rep: '' = None (can be cleared)
   // the rep named on the handoff email / transfer notice changed (a new intake rep, or the account manager changed to or from David)
   const newC = repLine(f);
   if (f.email1 && lc(newC.email) !== lc(oldC.email)) leadNote(f, 'm:E13:rep:' + f.id + ':' + uid(), (f.rep !== repWas ? 'Intake rep' : 'Rep on the facility email') + ' changed after the Chicago handoff email: ' + facName(f), '<p>' + esc(byName) + ' changed ' + (f.rep !== repWas ? 'the intake rep from ' + esc(nameOf(repWas)) + ' to ' + esc(nameOf(f.rep)) : 'the account manager to ' + esc(nameOf(f.acct))) + '. The Chicago handoff email (and the transfer notice to the facility) named ' + esc(oldC.name) + '; it should now be ' + esc(newC.name) + '. Click "Dates changed: send correction" on the facility page to send Chicago the corrected email, or let the facility know yourself.</p>', true);
@@ -2096,7 +2097,7 @@ function bulkEdit(ids, ch, by, byName) {
     const f = facById(id); if (!f || f.deleted) return;
     const v = {}, skip = why => out.skipped.push([facName(f), why]);
     if (ch.acct) v.acct = ch.acct;
-    if (ch.mkt) v.mkt = ch.mkt;
+    if (ch.mkt) v.mkt = ch.mkt === '__none' ? '' : ch.mkt;
     if (ch.am) v.am = ch.am;
     const pending = autoPending(Object.assign({}, f, { acct: v.acct || f.acct }));
     if (ch.rep) { if (pending) skip('intake rep not set: it\'s picked at scheduling (account manager ' + nameOf(autoAcct()) + ')'); else v.rep = ch.rep; }

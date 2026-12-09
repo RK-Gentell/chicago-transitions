@@ -379,3 +379,8 @@ Waiting tasks (`isWaiting`: `opensOn` after today) are left out of "My tasks", "
 - Request form "GNS Lakewood roles" → "Marketing rep" (`rq_mkt`). Bulk upload column "Marketing rep" (blank = none, anything but Zevi is an error). Edit details (`fd_mkt`; like the other reps, once set it can't be cleared, only changed). Tracker "Change selected" (`bk_mkt`, `bulkEdit` ch.mkt). Tracker CSV column "Marketing rep" (after Account manager). Facility page, My work Details and corporate cards show it.
 - Portal: portal setup lists `"Marketing Rep"` (Zevi or "None. Leave it blank"). `portalVals` has `mkt`, so a change after portal setup goes on "Update the portal" like Account Manager. Facilities whose portal setup was done before get it added to their snapshot silently (no update task).
 - No emails changed.
+
+## Marketing rep can be cleared (Dec 9 2026, later)
+- Raizy: the marketing rep can go back to None. Edit details shows the current one (`mktOf`, so the corporate's when the facility has none) and only saves it when it was changed; picking "None" sets `f.mkt = ''`. Tracker "Change selected" has "None (clear it)" (`__none`; blank still = not changed).
+- `mktOf(f)`: `f.mkt` is a string (even '') → that; no `f.mkt` at all → the corporate's `g.mkt`. So a facility set to None stays None even when its corporate has Zevi. Facilities from the request / bulk upload with the box blank have no `f.mkt` and follow the corporate, as before.
+- Cleared after portal setup → "Update the portal" shows "Marketing Rep": Zevi → blank.
