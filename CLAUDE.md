@@ -384,6 +384,7 @@ Waiting tasks (`isWaiting`: `opensOn` after today) are left out of "My tasks", "
 - Raizy: the marketing rep can go back to None. Edit details shows the current one (`mktOf`, so the corporate's when the facility has none) and only saves it when it was changed; picking "None" sets `f.mkt = ''`. Tracker "Change selected" has "None (clear it)" (`__none`; blank still = not changed).
 - `mktOf(f)`: `f.mkt` is a string (even '') → that; no `f.mkt` at all → the corporate's `g.mkt`. So a facility set to None stays None even when its corporate has Zevi. Facilities from the request / bulk upload with the box blank have no `f.mkt` and follow the corporate, as before.
 - Cleared after portal setup → "Update the portal" shows "Marketing Rep": Zevi → blank.
+
 ## "Already done": price table and EMR access split (Dec 9 2026)
 - "Corporate is already set up in the portal" (`corp`) is now 2 steps in `PRE_ITEMS`: `price` "Corporate already has a price table in the portal" and `emrc` "Corporate already has EMR access (we have the EMR login)". Both are for the whole corporate.
 - Ticking asks for the info (Raizy): price → the price table, EMR → the "Emr Username" (`PRE_INFO`, `preInfoProblem`, ids `fs_pi_price_0` / `fs_pi_emru_0` on the facility page). `markStepsDone` sets `g.price` (+ `priceLog`) / `g.emr`, and closes the open PRICE / EMR task (E25 to the person).
