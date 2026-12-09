@@ -11,11 +11,11 @@
 const lookOn = () => st.settings.newLook !== false;
 
 // ---------- completed steps (also used by My work) ----------
-const STEP_SHORT = { corp: 'Corporate set up', added: 'Added to Brightree', pumps: 'Pumps', gdd: 'GDD orders', wr: 'FastCare', e3: 'Contacts received', ct: 'Contacts in portal',
+const STEP_SHORT = { corp: 'Corporate set up', price: 'Price table', emrc: 'EMR access', added: 'Added to Brightree', pumps: 'Pumps', gdd: 'GDD orders', wr: 'FastCare', e3: 'Contacts received', ct: 'Contacts in portal',
   es: 'eSign info received', esp: 'eSign info in portal', emr: 'EMR info in portal', ps: 'Portal setup', sched: 'Scheduled', e1: 'Chicago handoff email', e2: 'Transfer notice' };
 // the step a task belongs to (so it isn't listed twice)
 const STEP_OF = { FASTCARE: 'wr', PORTAL_ADD: 'added', PUMPS: 'pumps', GDD: 'gdd', E3_REPLY: 'e3', EMAIL3_FOLLOW: 'e3', CONTACTS_PORTAL: 'ct', EMR_PORTAL: 'emr', EMR_CHECK: 'emr', EMR_FIX: 'emr',
-  PORTAL_SETUP: 'ps', SCHEDULE: 'sched', ESIGN_PORTAL: 'esp', FAC_NOTICE: 'e2', PRICE: 'corp', EMR: 'corp' };
+  PORTAL_SETUP: 'ps', SCHEDULE: 'sched', ESIGN_PORTAL: 'esp', FAC_NOTICE: 'e2', PRICE: 'price', EMR: 'emrc' };
 function doneSteps(f) {
   const out = [];
   PRE_ITEMS.forEach(([k]) => { let d = false; try { d = stepIsDone(f, k); } catch (_) { } if (d) out.push(STEP_SHORT[k] || k); else if (k === 'e3' && e3Skipped(f)) out.push(STEP_SKIPPED); });

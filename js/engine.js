@@ -335,10 +335,18 @@ function setCorpPrice(g, price, by, byName) {
 // facilities whose portal setup is done (they get "Update the portal" when the price table changes)
 const portalSetFacs = g => facsOfGroup(g.name).filter(f => !f.deleted && !f.archived && (done(fTask(f, 'PORTAL_SETUP')) || preDone(f, 'ps')));
 // a corporate we already work with in the portal (price table, EMR access) that's new to this app
-const hasPrice = g => !!(g && (g.price || g.existing));
+const hasPrice = g => !!(g && (g.price || g.existing || g.oldPrice));
+// Dec 9 2026: "Corporate set up in the portal" (corp) became 2 steps: price table (price) and EMR access (emrc).
+// Old corporates keep g.existing (= both). Unticking one half of an old one: g.existing goes, the other half stays as g.oldPrice / g.oldEmr,
+// and the facilities' old corp flag becomes the other half's flag.
+function splitOldCorp(g, keep) {
+  if (!g) return;
+  if (g.existing) { g.existing = false; if (keep === 'price') g.oldPrice = true; else g.oldEmr = true; }
+  facsOfGroup(g.name).forEach(x => { if (x.pre && x.pre.corp) { delete x.pre.corp; x.pre[keep] = true; } });
+}
 // "already done" flags. Since Oct 19 2026 (f.pre.v2) FastCare and the contacts request are 2 steps (wr, e3), and so are
 // scheduling and the Chicago handoff email (sched, e1). Older flags: fc = wr + e3, e1 = sched + e1.
-const preDone = (f, k) => { const p = f && f.pre; if (!p) return false; if (p[k]) return true; if (p.v2) return false; return (k === 'wr' || k === 'e3') ? !!p.fc : k === 'sched' ? !!p.e1 : false; };
+const preDone = (f, k) => { const p = f && f.pre; if (!p) return false; if (p[k]) return true; if ((k === 'price' || k === 'emrc') && p.corp) return true; if (p.v2) return false; return (k === 'wr' || k === 'e3') ? !!p.fc : k === 'sched' ? !!p.e1 : false; };
 // older flags spelled out in the new keys, so adding to them never changes what they meant
 function normPre(p) { const o = Object.assign({}, p || {}); if (!o.v2) { if (o.fc) { o.wr = true; o.e3 = true; } if (o.e1) o.sched = true; o.v2 = true; } return o; }
 // the handoff email was marked sent, but it wasn't scheduled yet: the Brightree report + schedule still happen (without sending the email again)
@@ -356,6 +364,8 @@ const fcDoneNew = f => done(fTask(f, 'FASTCARE')) || !!(f.pre && f.pre.v2 && f.p
 // what an "already done" step needs typed in (per facility). info: { pn, gdd, gddWh, wound, regional, ord, dos, del, cad }. Returns '' or what's wrong.
 function preInfoProblem(keys, i, label) {
   const L = label ? label + ': ' : '';
+  if (keys.includes('price') && !String(i.price || '').trim()) return L + '"Corporate already has a price table": type the price table.';
+  if (keys.includes('emrc') && !String(i.emrUser || '').trim()) return L + '"Corporate already has EMR access": type the "Emr Username".';
   if (keys.includes('added') && !i.pn) return L + '"Facility added to Brightree": type the name as Brightree shows it.';
   if (keys.includes('gdd') && !['Yes', 'No'].includes(i.gdd)) return L + '"GDD question answered": pick Yes or No.';
   if (keys.includes('gdd') && i.gdd === 'Yes' && !i.gddWh) return L + '"GDD question answered": which warehouse?';
@@ -369,7 +379,8 @@ function preInfoProblem(keys, i, label) {
 }
 // what can be ticked as "already done" on the request. Order = the order of the flow.
 const PRE_ITEMS = [
-  ['corp', 'Corporate is already set up in the portal (we have the price table, EMR access and so on)', 'Skips the price table and EMR access requests. It still gets added here like any corporate.'],
+  ['price', 'Corporate already has a price table in the portal', 'Skips the price table request for the whole corporate. Type the price table.'],
+  ['emrc', 'Corporate already has EMR access (we have the EMR login)', 'Skips the EMR access request for the whole corporate. Type the "Emr Username". At portal setup the transition lead copies the EMR info from another facility in this corporate.'],
   ['added', 'Facility added to Brightree', 'Skips Amy\'s "Add … to Brightree" task. Type the name exactly as Brightree shows it.'],
   ['pumps', 'Pumps checked and added to "Pump Tracking"', ''],
   ['gdd', 'GDD question answered', 'Skips the GDD question. Pick the answer, and the warehouse if Yes.'],
@@ -386,7 +397,7 @@ const PRE_ITEMS = [
 ];
 // ticking a step ticks the ones it includes
 const PRE_IMPLY = { e2: ['e1'], sched: ['ps'], ct: ['e3'], esp: ['es'] };
-const PRE_INFO = ['added', 'gdd', 'wr', 'sched'];
+const PRE_INFO = ['price', 'emrc', 'added', 'gdd', 'wr', 'sched'];
 // the AM's first tasks on new facilities, as links (skips ones ticked "already done")
 const amFirstTasks = list => { const ts = list.flatMap(f => [preDone(f, 'wr') ? null : [esc(facName(f)) + ': FastCare', 't:FASTCARE:f' + f.id], preDone(f, 'sched') ? null : [esc(facName(f)) + ': Brightree report', 't:BRIGHTREE:f' + f.id]].filter(Boolean)); return ts.length ? '<p>Your tasks:</p>' + taskList(ts) : '<p>Nothing for you to do yet. You\'ll get an email when there is.</p>'; };
 const preList = f => PRE_ITEMS.filter(([k]) => preDone(f, k)).map(x => x[1].split(' (')[0].split(',')[0]);
@@ -1393,7 +1404,7 @@ function run() {
         mail({ key: 'm:E4:' + t.key, code: 'E4', to: [t.assignee], task: t.key, cond: { task: t.key }, subject: 'Areas of care for ' + g.name, body: `<p>Which areas of care are we taking for <b>${esc(g.name)}</b>? Still needed: ${AREAS.filter(x => !(g.cov || {})[x]).join(', ')}. Pick 1 per area in the task.</p>` });
       }
       // price table: wait for the areas of care. Only covered / don't supply (wound care doesn't count) → the Tier 2 default, no task.
-      if (!g.existing && covKnown(g)) {
+      if (!g.existing && !g.oldPrice && covKnown(g)) {
         const tier2 = isTier2(g), open = st.tasks.find(t => t.type === 'PRICE' && lc(t.group) === lc(g.name) && !done(t));
         if (g.priceAuto && !tier2) { g.price = ''; g.priceAuto = false; }                       // areas changed: not Tier 2 any more
         if (!g.price && tier2) { g.price = st.settings.tier2Price || '2022 Tier 2'; g.priceAuto = true; }
@@ -1404,7 +1415,7 @@ function run() {
         }
       }
       const gf = facsOfGroup(g.name).filter(x => !x.hold);
-      if (!g.emr && !g.existing && !gTask(g.name, 'EMR') && gf.length && gf.every(x => x.inPortal)) {
+      if (!g.emr && !g.existing && !g.oldEmr && !gTask(g.name, 'EMR') && gf.length && gf.every(x => x.inPortal)) {
         const t = newTask('EMR', { group: g.name, assignee: roleEmail('emr'), facs: gf.map(x => x.id) });
         mail({ key: 'm:E7:' + t.key, code: 'E7', to: [t.assignee], cc: [am], task: t.key, cond: { task: t.key }, subject: 'EMR access: ' + g.name, body: `<p>Hi ${esc(first(nameOf(t.assignee)))},</p><p>We need EMR access for <b>${esc(g.name)}</b>. These are in the portal: ${gf.map(x => esc(facName(x))).join(', ')}.</p><p>Please enter "Emr", "Emr Username" and "Emr Password" on each one and save the QR code on the server in the "Authenticator" folder, named the username. Then mark the task done.</p>` });
       }
@@ -1638,6 +1649,8 @@ function stepTasks(f, k) {
   const g = f.group ? G(f) : null;
   switch (k) {
     case 'corp': return g ? st.tasks.filter(t => !t.fac && lc(t.group) === lc(g.name) && ['PRICE', 'EMR'].includes(t.type) && !done(t)) : [];
+    case 'price': return g ? st.tasks.filter(t => !t.fac && !t.nf && lc(t.group) === lc(g.name) && t.type === 'PRICE' && !done(t)) : [];
+    case 'emrc': return g ? st.tasks.filter(t => !t.fac && !t.nf && lc(t.group) === lc(g.name) && t.type === 'EMR' && !done(t)) : [];
     case 'added': return open(['PORTAL_ADD']);
     case 'pumps': return open(['PUMPS']);
     case 'gdd': return open(['GDD']);
@@ -1661,6 +1674,8 @@ function stepIsDone(f, k) {
   const g = G(f);
   switch (k) {
     case 'corp': return !!(g.existing || (g.price && g.emr));
+    case 'price': return !!f.group && hasPrice(g);
+    case 'emrc': return !!f.group && emrLogin(g);
     case 'added': return !!f.inPortal;
     case 'pumps': return !!f.pumps;
     case 'gdd': return !!f.gdd;
@@ -1699,7 +1714,9 @@ function corpNote(g) {
 }
 // open corporate tasks that have to be done before a facility's Schedule task can be marked done
 const corpBlockers = f => f && f.group ? st.tasks.filter(t => !t.fac && !t.nf && lc(t.group) === lc(f.group) && ['CORP_NOTE', 'EMR'].includes(t.type) && !done(t) && !t.archived) : [];
-const emrLogin = g => !!(g && (g.emr || g.existing || done(gTask(g.name, 'EMR'))));
+const emrLogin = g => !!(g && (g.emr || g.existing || g.oldEmr || done(lastGTask(g.name, 'EMR'))));
+// the newest corporate task of a type (EMR can be put back in the queue for a new login)
+function lastGTask(gname, type) { const ts = st.tasks.filter(t => !t.fac && !t.nf && lc(t.group) === lc(gname) && t.type === type); return ts[ts.length - 1]; }
 const emrCovered = f => { const g = G(f); return !!(g && (g.emrFacs || []).includes(f.id)); };
 const emrInfoIn = f => preDone(f, 'emr') || !!f.emrInfo || !!done(fTask(f, 'EMR_PORTAL')) || emrCovered(f);
 const emrPortalOpen = f => tasksOf(f, 'EMR_PORTAL').some(t => !done(t) && !t.parked);
@@ -1738,7 +1755,7 @@ function emrTaskUpdate(g, gf) {
 const stepChain = keys => { const p = new Set(keys); Object.keys(PRE_IMPLY).forEach(k => { if (p.has(k)) PRE_IMPLY[k].forEach(x => p.add(x)); }); return [...p]; };
 function stepProblem(f, keys) {
   if (!keys.length) return 'Tick at least 1 step.';
-  if (keys.includes('corp') && !f.group) return 'This facility has no corporate yet. Pick it under "Edit details" first.';
+  if ((keys.includes('price') || keys.includes('emrc')) && !f.group) return 'This facility has no corporate yet. Pick it under "Edit details" first.';
   if (keys.includes('wr') && !f.group) return '"FastCare info gathered" needs the corporate. Pick it under "Edit details" first.';
   return '';
 }
@@ -1750,7 +1767,8 @@ function markStepsDone(f, picked, by, byName, info) {
   keys.forEach(k => stepTasks(f, k).forEach(t => { if (!closed.includes(t)) closed.push(t); }));
   f.pre = normPre(f.pre); keys.forEach(k => f.pre[k] = true);
   f.stepsDone = [...(f.stepsDone || []), { keys, by, byName, on: st.today }];
-  if (keys.includes('corp') && g && !g.price) g.existing = true;
+  if (keys.includes('price') && g && !hasPrice(g)) { g.priceWas = g.price || ''; g.price = String(i.price).trim(); g.priceAuto = false; g.priceReq = false; (g.priceLog = g.priceLog || []).push({ on: st.today, by, byName, from: g.priceWas, to: g.price }); }
+  if (keys.includes('emrc') && g && !g.emr) g.emr = String(i.emrUser).trim();
   if (keys.includes('added')) { f.inPortal = true; f.portalName = i.pn || f.portalName || f.name; f.addedBefore = true; }
   if (keys.includes('pumps') && !f.pumps) f.pumps = 'already done';
   if (keys.includes('gdd')) gddAnswer(f, i.gdd, i.gddWh);
@@ -1798,8 +1816,8 @@ function unmarkProblem(f, k) {
   const later = (STEP_LATER[k] || []).filter(x => laterDone(f, x));
   const q = later.map(x => '"' + stepLabel(x) + '"');
   if (later.length) return 'Untick ' + (q.length > 1 ? q.slice(0, -1).join(', ') + ' and ' + q[q.length - 1] : q[0]) + ' first. ' + (later.length > 1 ? 'They rely' : 'It relies') + ' on this step.';
-  if (k === 'corp') { const g = G(f), ps = facsOfGroup(g.name).filter(x => !x.deleted && stepIsDone(x, 'ps'));
-    if (ps.length) return 'Portal setup is already done for ' + ps.map(x => facName(x)).join(', ') + ' (' + g.name + '), so the corporate is set up. Untick "Portal setup done" on ' + (ps.length > 1 ? 'those facilities' : 'that facility') + ' first.'; }
+  if (k === 'price') { const g = G(f), ps = facsOfGroup(g.name).filter(x => !x.deleted && stepIsDone(x, 'ps'));
+    if (ps.length) return 'Portal setup is already done for ' + ps.map(x => facName(x)).join(', ') + ' (' + g.name + '), so the price table is in the portal. Untick "Portal setup done" on ' + (ps.length > 1 ? 'those facilities' : 'that facility') + ' first.'; }
   return '';
 }
 // the step's tasks that were finished: back in the queue (newest of a repeatable type only)
@@ -1826,6 +1844,19 @@ function unmarkStep(f, k, by, byName) {
       if (g.price && !g.priceAuto && !g.priceReq) { g.priceWas = g.price; g.price = ''; } // a price table typed on the request stays
       if (g.emr) { g.emrWas = g.emr; g.emr = ''; g.emrNew = false; }
       ['PRICE', 'EMR'].forEach(type => { const ts = st.tasks.filter(t => !t.fac && lc(t.group) === lc(g.name) && t.type === type && done(t)); const t = ts[ts.length - 1]; if (t && !reopenTask(t, '', by, byName, true)) reopened.push(t); });
+      break; }
+    case 'price': {
+      splitOldCorp(g, 'emrc'); facsOfGroup(g.name).forEach(x => { if (x.pre) delete x.pre.price; });
+      if (g.price) { g.priceWas = g.price; g.price = ''; } g.priceAuto = false; g.priceReq = false; g.oldPrice = false;
+      const t = lastGTask(g.name, 'PRICE'); if (t && done(t) && !reopenTask(t, '', by, byName, true)) reopened.push(t);
+      break; }
+    case 'emrc': {
+      // also how a corporate gets a new EMR login (Dec 9 2026): Priscilla's task comes back (or is made once every facility is in Brightree).
+      // When she's done, the facilities on her task have the new info; ones added later get it at portal setup as usual.
+      splitOldCorp(g, 'price'); facsOfGroup(g.name).forEach(x => { if (x.pre) delete x.pre.emrc; });
+      if (g.emr) { g.emrWas = g.emr; g.emr = ''; } g.emrNew = false; g.oldEmr = false;
+      facsOfGroup(g.name).forEach(x => tasksOf(x, 'EMR_PORTAL').forEach(t => { if (!done(t)) { t.status = 'Not needed'; t.doneOn = st.today; t.emrNewLogin = true; } }));
+      const t = lastGTask(g.name, 'EMR'); if (t && done(t)) { t.facs = null; if (!reopenTask(t, '', by, byName, true)) reopened.push(t); }
       break; }
     case 'added':
       f.inPortal = false; f.addedBefore = false;

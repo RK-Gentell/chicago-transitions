@@ -289,7 +289,7 @@ function trackerCorpHtml() {
     const fs = facsOfGroup(g.name).filter(f => !f.deleted), open = fs.filter(f => !f.complete), set = portalSetFacs(g).length, pt = st.tasks.find(t => t.type === 'PRICE' && !t.fac && lc(t.group) === lc(g.name) && !done(t));
     const cov = covKnown(g) ? AREAS.map(a => a + ': ' + g.cov[a]).join('; ') : '<span class="meta">missing</span>';
     return `<tr data-corprow="${esc(g.name)}"><td><b>${esc(g.name)}</b>${g.standalone ? ' <span class="tag">no corporate</span>' : ''}</td><td title="${esc(fs.map(facName).join(', '))}">${fs.length} <span class="meta">(${open.length} open)</span></td>
-      <td style="min-width:240px"><div class="row" style="gap:6px;flex-wrap:nowrap"><input type="text" data-cprice="${esc(g.name)}" value="${esc(g.price || '')}" data-saved="${esc(g.price || '')}" placeholder="${g.existing && !g.price ? 'In the portal already' : 'Not picked yet'}" aria-label="Price table for ${esc(g.name)}"><button class="btn sm" data-cpsave="${esc(g.name)}">Save</button></div>
+      <td style="min-width:240px"><div class="row" style="gap:6px;flex-wrap:nowrap"><input type="text" data-cprice="${esc(g.name)}" value="${esc(g.price || '')}" data-saved="${esc(g.price || '')}" placeholder="${(g.existing || g.oldPrice) && !g.price ? 'In the portal already' : 'Not picked yet'}" aria-label="Price table for ${esc(g.name)}"><button class="btn sm" data-cpsave="${esc(g.name)}">Save</button></div>
       <div class="meta" style="margin-top:3px">For all ${fs.length} facilit${fs.length === 1 ? 'y' : 'ies'} in this corporate${g.priceAuto ? '. Default (areas of care)' : ''}${pt ? '. Waiting on ' + esc(nameOf(pt.assignee)) : ''}${set ? '. ' + set + ' set up in the portal: changing it gives the transition lead an "Update the portal" task' : ''}.</div></td>
       <td class="meta" style="max-width:260px">${cov}</td><td>${esc(nameOf(g.am)) || '<span class="meta">-</span>'}</td><td>${esc(g.emr) || '<span class="meta">none yet</span>'}</td><td><button class="btn sm" data-editgrp="${esc(g.name)}">Edit corporate</button></td></tr>`;
   };
@@ -361,17 +361,18 @@ function outboxHtml() {
 // ---------- info for "already done" steps (request form and facility page) ----------
 // keys = the ticked steps (with what they include); facs = [{ name, f }] (f = the facility, to prefill). Ids: <prefix><field>_<i>
 function preInfoHtml(prefix, keys, facs) {
-  const need = PRE_INFO.filter(k => keys.includes(k)); if (!need.length || !facs.length) return '';
+  const need = PRE_INFO.filter(k => keys.includes(k) && !(prefix === 'rq_pi_' && ['price', 'emrc'].includes(k))); if (!need.length || !facs.length) return '';
   const cads = ['Monthly', 'Weekly', 'Biweekly'];
   const one = (x, i) => { const f = x.f || {}, d = f.dates || {}, id = n => prefix + n + '_' + i;
     return `<div class="card" style="padding:8px 10px;display:flex;flex-direction:column;gap:6px">${facs.length > 1 ? '<b>' + esc(x.name) + '</b>' : ''}
+      ${need.includes('price') || need.includes('emrc') ? `<div class="row">${need.includes('price') ? fld('Price table (for all of ' + esc(f.group || 'the corporate') + ')', txt(id('price'), '', 'e.g. Infinity (GNS G/XCEL25)')) : ''}${need.includes('emrc') ? fld('"Emr Username" (for all of ' + esc(f.group || 'the corporate') + ')', txt(id('emru'), '', 'e.g. ihcm.lakewood')) : ''}</div>` : ''}
       ${need.includes('added') ? `<div class="row">${fld('Facility name as Brightree shows it (our portal name)', txt(id('pn'), f.portalName || '', String(x.name || '').replace(/\s*\([A-Z]{2}\)\s*$/, '') + '- 123456'))}</div>` : ''}
       ${need.includes('gdd') ? `<div class="row">${fld('Did it get orders from GDD?', sel(id('gdd'), ['Yes', 'No'], ['Yes', 'No'].includes(f.gdd) ? f.gdd : ''))}<div id="${id('whb')}" ${f.gdd === 'Yes' ? '' : 'hidden'}>${fld('Which warehouse?', sel(id('wh'), st.settings.warehouses, f.gddWh || '', true))}</div></div>` : ''}
       ${need.includes('wr') ? `<div class="row">${fld('Wound and Product Specialist', personPick(id('w'), f.wound))}${fld('Regional Manager', personPick(id('r'), f.regional))}</div>` : ''}
       ${need.includes('sched') ? `<div class="row">${fld('Ordering date', dt(id('ord'), d.ord))}${fld('Date of service', dt(id('dos'), d.dos))}${fld('Delivery date', dt(id('del'), d.del))}${fld('Enteral ships', sel(id('cad'), cads, CAD_L[(f.bt || {}).cadence] || 'Monthly', true))}</div>` : ''}</div>`; };
   return `<div class="sect" style="margin-top:8px">Details for what's already done${tip('The app needs these to carry on without the skipped tasks.')}</div><div style="display:flex;flex-direction:column;gap:8px">${facs.map(one).join('')}</div>`;
 }
-function readPreInfo(prefix, i) { const id = n => prefix + n + '_' + i; return { pn: V(id('pn')), gdd: V(id('gdd')), gddWh: V(id('wh')), wound: readPerson(id('w')), regional: readPerson(id('r')), ord: V(id('ord')), dos: V(id('dos')), del: V(id('del')), cad: V(id('cad')) }; }
+function readPreInfo(prefix, i) { const id = n => prefix + n + '_' + i; return { price: V(id('price')), emrUser: V(id('emru')), pn: V(id('pn')), gdd: V(id('gdd')), gddWh: V(id('wh')), wound: readPerson(id('w')), regional: readPerson(id('r')), ord: V(id('ord')), dos: V(id('dos')), del: V(id('del')), cad: V(id('cad')) }; }
 // already scheduled but the handoff email isn't sent yet: it goes out with these dates, so the ordering date can't have passed
 const schedPast = (keys, i, label) => keys.includes('sched') && !keys.includes('e1') && i.ord && i.ord < st.today ? (label ? label + ': ' : '') + '"Scheduled": the ordering date has passed, and the Chicago handoff email would go out with it. Tick "Chicago handoff email sent" too if it already went out, or fix the dates.' : '';
 // redraws the details box, keeping what was typed
@@ -404,8 +405,8 @@ function requestHtml() {
       <div class="row"><button type="button" class="btn sm" data-showce="rq_corpbox">+ Add corporate contact</button><button type="button" class="btn sm" data-showce="rq_fctsbox">+ Add facility contact</button></div>
       <div class="field" id="rq_corpbox" hidden><label>Corporate contacts</label>${contactEditor('rq_corp', 'Corporate', false)}<div class="hint">Put the main person first. Not needed if the corporate already has contacts in the app.</div></div>
       <div class="field" id="rq_fctsbox" hidden><label>Facility contacts</label>${contactEditor('rq_fcts', '', true)}<div class="hint">Several facilities? Type the facility name in the first box. Leave it blank for all of them.</div></div></section>
-    <section><details class="rqd" id="rq_pre"><summary><h2 class="rqh">Already done${tip('Tick anything that\'s already taken care of, for every facility on this request. The app skips those tasks. Info that usually comes from a skipped task (like an EMR username or dates) stays blank.')}<span class="meta" id="rq_precount"></span></h2></summary>
-      <div class="predone">${PRE_ITEMS.map(([k, l, h]) => chk('rq_pre_' + k, esc(l) + (h ? tip(esc(h)) : ''))).join('')}</div><div id="rq_preinfo"></div></details></section>
+    <section><details class="rqd" id="rq_pre"><summary><h2 class="rqh">Already done${tip('Tick anything that\'s already taken care of, for every facility on this request. The app skips those tasks. Some ticks ask for details below them.')}<span class="meta" id="rq_precount"></span></h2></summary>
+      <div class="predone">${PRE_ITEMS.map(([k, l, h]) => k === 'price' ? `<label class="chk" style="opacity:.55"><input type="checkbox" id="rq_pre_price" disabled><span>${esc(l)} <span class="meta">Fill in the Price table box above to skip.</span></span></label>` : chk('rq_pre_' + k, esc(l) + (h ? tip(esc(h)) : ''))).join('')}</div><div id="rq_emr"></div><div id="rq_preinfo"></div></details></section>
     <section><h2 class="rqh">Attachments${tip('PDFs, docs, or emails you saved from Outlook first. Saved in SharePoint, in a folder for this request. Linked on every task.')}</h2>
       <div class="drop" id="rq_drop" tabindex="0"><b>Drag files here</b> or <label class="linkish" for="rq_files">browse</label><input type="file" id="rq_files" multiple hidden></div><div class="rqi" style="margin-top:6px">Emails: forward them to <span class="q">${esc(CFG.mailbox)}</span> with the facility name in the subject. They show up on the facility page under "Mailbox".</div><div id="rq_list" class="meta">${ui.dropped.map(f => esc(f.name)).join(', ')}</div></section>
     <div id="rq_err"></div><div><button class="btn pri" type="submit">Submit request</button></div></form>`;
@@ -440,6 +441,20 @@ function redrawPrice() {
   }).join('') + '</div>' : '<div class="meta">' + (unknown ? '' : 'Add the facilities above first.') + '</div>')
     + (unknown ? '<div class="meta">Facilities with no corporate yet: the price table is asked once the corporate is known.</div>' : '');
 }
+// "Corporate already has EMR access" on the request: 1 "Emr Username" box per corporate typed on the facility lines (Dec 9 2026)
+function redrawEmr() {
+  const box = document.getElementById('rq_emr'); if (!box) return;
+  if (!V('rq_pre_emrc')) { box.innerHTML = ''; return; }
+  const keep = {}; box.querySelectorAll('[data-emrcorp]').forEach(e => { keep[lc(e.dataset.emrcorp)] = e.value; });
+  const { list, unknown } = rqCorps();
+  box.innerHTML = `<div class="sect" style="margin-top:8px">"Emr Username" for each corporate${tip('For the whole corporate. At portal setup the transition lead copies the EMR info from another facility in the corporate.')}</div>`
+    + (list.length ? '<div class="row">' + list.map((c, i) => { const g = grp(c.name);
+      if (g && g.emr) return fld(esc(c.name), '<div class="meta">Already in the app: "' + esc(g.emr) + '"</div>');
+      return fld(esc(c.name) + (c.none ? ' <span class="meta">(no corporate)</span>' : ''), `<input type="text" id="rq_emr_${i}" data-emrcorp="${esc(c.name)}" value="${esc(keep[lc(c.name)] || '')}" placeholder="e.g. ihcm.lakewood" aria-label="Emr Username for ${esc(c.name)}">` + (emrLogin(g) ? '<div class="meta" style="margin-top:3px">Already has EMR access in the app. Optional.</div>' : ''));
+    }).join('') + '</div>' : '<div class="meta">' + (unknown ? '' : 'Add the facilities above first.') + '</div>')
+    + (unknown ? '<div class="meta">Facilities with no corporate yet: EMR access is handled once the corporate is known.</div>' : '');
+}
+const readEmrs = () => { const o = {}; document.querySelectorAll('#rq_emr [data-emrcorp]').forEach(e => { const v = e.value.trim(); if (v) o[lc(e.dataset.emrcorp)] = v; }); return o; };
 const readPrices = () => { const o = {}; document.querySelectorAll('#rq_price [data-prcorp]').forEach(e => { const v = e.value.trim(); if (v) o[lc(e.dataset.prcorp)] = v; }); return o; };
 // under the facilities box: which corporates are new to the app (catches typos)
 function corpInfo() {
@@ -470,14 +485,20 @@ function parseRequest() {
   // price tables: a corporate that already has a different one blocks the request
   const prices = readPrices();
   for (const l of out) { const e = l.group && reqPriceProblem(l.group, prices[lc(l.group)]); if (e) return { err: 'Price table: ' + e }; }
+  // "Corporate already has EMR access": a username for every corporate on the request that doesn't have EMR access in the app
+  const emrs = readEmrs();
+  if (V('rq_pre_emrc')) {
+    if (!out.some(l => l.group)) return { err: '"Corporate already has EMR access" needs the corporate on the facility lines. Add it, or untick it.' };
+    for (const l of out) { const g = l.group && grp(l.group); if (l.group && !(g && g.emr) && !emrs[lc(l.group)] && !emrLogin(g)) return { err: '"Corporate already has EMR access": type the "Emr Username" for ' + (g ? g.name : l.group) + ' (under "Already done").' }; }
+  }
   // info the ticked "already done" steps need, per facility
-  const keys = stepChain(PRE_ITEMS.map(x => x[0]).filter(k => V('rq_pre_' + k)));
+  const keys = stepChain(PRE_ITEMS.map(x => x[0]).filter(k => V('rq_pre_' + k))).filter(k => !['price', 'emrc'].includes(k));
   for (let i = 0; i < out.length; i++) {
     const info = readPreInfo('rq_pi_', i), e = preInfoProblem(keys, info, out.length > 1 ? out[i].name : '') || schedPast(keys, info, out.length > 1 ? out[i].name : '');
     if (e) return { err: e + ' (under "Already done")' };
     out[i].info = info;
   }
-  return { lines: out, prices };
+  return { lines: out, prices, emrs };
 }
 async function submitRequest() {
   const p = parseRequest();
@@ -498,12 +519,13 @@ async function submitRequest() {
     const corpPick = {}; p.lines.forEach((l, i) => { if (l.group) (corpPick[lc(l.group)] = corpPick[lc(l.group)] || []).push(readCovFac(i)); });
     Object.keys(corpPick).forEach(k => corpPick[k] = Object.assign(corpCovPick(corpPick[k]), covIn));
     const created = p.lines.map((l, i) => {
-      if (l.group) { const g = ensureGroup(l.group, l.none); if (pre.corp && !g.price) g.existing = true; setReqPrice(g, p.prices[lc(l.group)]); g.cov = Object.assign({}, corpPick[lc(l.group)], g.cov || {}); if (corp.length && !(g.contacts || []).length) g.contacts = corp.map(c => ({ first: c.first, last: c.last, dept: c.dept, note: c.note, email: c.email })); }
+      if (l.group) { const g = ensureGroup(l.group, l.none); if (pre.emrc && !g.emr && p.emrs[lc(l.group)]) g.emr = p.emrs[lc(l.group)]; setReqPrice(g, p.prices[lc(l.group)]); g.cov = Object.assign({}, corpPick[lc(l.group)], g.cov || {}); if (corp.length && !(g.contacts || []).length) g.contacts = corp.map(c => ({ first: c.first, last: c.last, dept: c.dept, note: c.note, email: c.email })); }
       const f = { id: ids[i], req: req.key, name: l.name, address: l.address, state: l.state, group: l.group ? grp(l.group).name : '', pendingCov: Object.assign({}, covIn), rep, clin: rep, am, acct, contacts: [], requested: st.today, requester: me(), why, files: saved };
       if (ctl) f.ctl = ctl;
       if (mkt) f.mkt = mkt;
       if (f.group) setFacCov(f, wants[i]); else if (Object.keys(wants[i]).length) f.pendingFacCov = wants[i];
-      applyPre(f, pre, l, l.info);
+      const fpre = Object.assign({}, pre); if (!l.group) delete fpre.emrc; // no corporate yet: EMR access is handled once it's known
+      applyPre(f, fpre, l, l.info);
       fcts.forEach(c => { if (c.fac && !lc(l.name).startsWith(lc(c.fac))) return; addContacts(f, [c], 'requester'); });
       if (pre.ct) f.contacts.forEach(c => c.inPortal = true);
       st.facs.push(f); return f;
@@ -869,7 +891,7 @@ document.addEventListener('click', async e => {
     const all = stepChain(keys).filter(k => !stepIsDone(f0, k)), info = readPreInfo('fs_pi_', 0), err = stepProblem(f0, all) || preInfoProblem(all, info) || schedPast(all.concat(f0.email1 ? ['e1'] : []), info);
     if (err) { $('#fs_err').innerHTML = '<div class="err">' + esc(err) + '</div>'; return; }
     const ts = [...new Set(all.flatMap(k => stepTasks(f0, k)))], others = [...new Set(ts.map(t => t.assignee).filter(a => a && a !== me()))];
-    if (!confirm('Mark ' + all.length + ' step' + (all.length > 1 ? 's' : '') + ' done for ' + facName(f0) + '?' + (ts.length ? '\n\nCloses: ' + ts.map(taskTitle).join('; ') + '.' : '\n\nNo open tasks to close.') + (others.length ? '\n\nEmails ' + others.map(nameOf).join(', ') + ' that ' + (ts.length > 1 ? 'they\'re' : 'it\'s') + ' not needed anymore.' : '') + (all.includes('corp') ? '\n\n"Corporate is already set up" applies to every facility in ' + f0.group + '.' : ''))) return;
+    if (!confirm('Mark ' + all.length + ' step' + (all.length > 1 ? 's' : '') + ' done for ' + facName(f0) + '?' + (ts.length ? '\n\nCloses: ' + ts.map(taskTitle).join('; ') + '.' : '\n\nNo open tasks to close.') + (others.length ? '\n\nEmails ' + others.map(nameOf).join(', ') + ' that ' + (ts.length > 1 ? 'they\'re' : 'it\'s') + ' not needed anymore.' : '') + (all.includes('price') || all.includes('emrc') ? '\n\nThe price table / EMR access applies to every facility in ' + f0.group + '.' : ''))) return;
     let res = null;
     await act(() => { res = markStepsDone(facById(id), keys, me(), meName(), info); if (res.err) return false; }, 'Marked done');
     if (res && res.err) toast(res.err);
@@ -1031,7 +1053,7 @@ document.addEventListener('input', e => {
   }
   if (e.target.id === 'rq_fac') ui.confirmDup = false;
 });
-document.addEventListener('input', e => { if (e.target.id === 'rq_fac') { corpInfo(); redrawCovFac(); redrawPrice(); if (PRE_INFO.some(k => V('rq_pre_' + k))) redrawPreInfo('rq_preinfo', 'rq_pi_', rqKeys(), rqFacs()); } });
+document.addEventListener('input', e => { if (e.target.id === 'rq_fac') { corpInfo(); redrawCovFac(); redrawPrice(); redrawEmr(); if (PRE_INFO.some(k => V('rq_pre_' + k))) redrawPreInfo('rq_preinfo', 'rq_pi_', rqKeys(), rqFacs()); } });
 // facility page: a step marked done is unticked (it wasn't actually done)
 async function unmarkClick(box, k) {
   const id = ui.openFac, f = facById(id); if (!f) return;
@@ -1040,7 +1062,7 @@ async function unmarkClick(box, k) {
   if (pv.err) { recheck(); $('#fs_err').innerHTML = '<div class="err">' + esc(pv.err) + '</div>'; return; }
   const lines = [...pv.tasks.map(t => (t.closed ? 'Closes for now: ' : t.back ? 'Back in the queue: ' : 'New task: ') + t.title + (t.closed ? '' : ' (' + t.who + (t.opens ? ', starts ' + fmt(t.opens) : '') + ')')),
     ...pv.mails.map(m => 'Email' + (m.day ? ' on ' + fmt(m.day) : ' now') + ': "' + m.subj + '" to ' + m.to)];
-  const msg = 'Untick "' + stepLabel(k) + '" for ' + facName(f) + '?\n\n' + (lines.length ? lines.map(l => '• ' + l).join('\n') : 'No new tasks or emails yet. They come once the steps before it are done.') + (pv.tasks.some(t => !t.closed) ? '\n\nEach person gets an email about their task.' : '') + (k === 'corp' ? '\n\nThis applies to every facility in ' + f.group + '.' : '') + (f.complete && ['e2', 'gdd', 'e3', 'wr', 'es', 'esp'].includes(k) ? '\n\nThe facility won\'t show as complete until this is done.' : '');
+  const msg = 'Untick "' + stepLabel(k) + '" for ' + facName(f) + '?\n\n' + (lines.length ? lines.map(l => '• ' + l).join('\n') : 'No new tasks or emails yet. They come once the steps before it are done.') + (pv.tasks.some(t => !t.closed) ? '\n\nEach person gets an email about their task.' : '') + (['price', 'emrc'].includes(k) ? '\n\nThis applies to every facility in ' + f.group + '.' + (k === 'emrc' ? ' Use this when the corporate needs a new EMR login too.' : '') : '') + (f.complete && ['e2', 'gdd', 'e3', 'wr', 'es', 'esp'].includes(k) ? '\n\nThe facility won\'t show as complete until this is done.' : '');
   if (!confirm(msg)) { recheck(); return; }
   let res = null;
   await act(() => { res = unmarkStep(facById(id), k, me(), meName()); if (res.err) return false; }, 'Unticked "' + stepLabel(k) + '"');
@@ -1050,6 +1072,7 @@ document.addEventListener('change', async e => {
   const id = e.target.id;
   if (id === 'rq_files') addFiles(e.target.files);
   if (id === 'rq_covdiff') redrawCovFac();
+  if (id === 'rq_pre_emrc') redrawEmr();
   if (id.startsWith('rq_pre_')) setTimeout(() => { const n = document.querySelectorAll('.predone input:checked').length, c = $('#rq_precount'); if (c) c.textContent = n ? n + ' ticked' : ''; });
   // "Already done": later steps imply the earlier ones
   for (const pre of ['rq_pre_', 'fs_pre_']) {

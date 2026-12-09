@@ -21,7 +21,7 @@ const BULK_MAX = 300;
 const YES = /^(yes|y|true|x|1|✓|✔)$/i, NO = /^(no|n|false|0)$/i;
 // ---------- the columns ----------
 // [key, header, help, list (dropdown name in the Lists tab), width]
-const PRE_HDR = { corp: 'Corporate set up in the portal', added: 'Added to Brightree', pumps: 'Pumps checked', gdd: 'GDD question answered', wr: 'FastCare info gathered', e3: 'Received contacts', ct: 'Added contacts to portal', es: 'Received eSign info', esp: 'Added eSign info to portal', emr: 'EMR info in the portal', ps: 'Portal setup done', sched: 'Scheduled', e1: 'Chicago handoff email sent', e2: 'Transfer notice sent by GNS Chicago' };
+const PRE_HDR = { emrc: 'Corporate has EMR access', added: 'Added to Brightree', pumps: 'Pumps checked', gdd: 'GDD question answered', wr: 'FastCare info gathered', e3: 'Received contacts', ct: 'Added contacts to portal', es: 'Received eSign info', esp: 'Added eSign info to portal', emr: 'EMR info in the portal', ps: 'Portal setup done', sched: 'Scheduled', e1: 'Chicago handoff email sent', e2: 'Transfer notice sent by GNS Chicago' };
 const BULK_PRE = PRE_ITEMS.map(x => x[0]).filter(k => PRE_HDR[k]);
 // headers from older templates that still mean the same column
 const HDR_OLD = { 'already done: no contacts request needed': 'pre_e3', 'chicago transition lead email': 'ctl' };
@@ -31,13 +31,14 @@ const CT_COLS = [
   ['corp', 'Corporate', 'Blank or ? = not known yet (the transition lead finds it in FastCare). "none" = no corporate.', 'corps', 30],
   ['why', 'Reason for transition', 'Optional.', '', 30],
   ...AREAS.map(a => ['cov_' + a, a, 'Area of care. Blank or "Not sure" = asked later. Rows of the same corporate can differ: the most common answer becomes the corporate\'s, a different answer is for that facility only.', a === 'Supplements' ? 'covSupp' : 'cov', 18]),
-  ['price', 'Price table', 'Optional. For the whole corporate: every row of a corporate needs the same one, or blank. Leave blank if the corporate already has one in the app. Blank = asked later, as before.', '', 26],
+  ['price', 'Price table', 'Optional. For the whole corporate: every row of a corporate needs the same one, or blank. Filled in = the corporate already has this price table, so nobody is asked for it. Leave blank if the corporate already has one in the app. Blank = asked later, as before.', '', 26],
   ['acct', 'Account manager', 'Optional. Pick from the list.', 'reps', 22],
   ['rep', 'Intake rep', 'Optional. Leave blank when the account manager is ' + '{AUTO}' + ' (picked at scheduling).', 'reps', 22],
   ['am', 'Transition lead', 'Optional.', 'leads', 22],
   ['mkt', 'Marketing rep', 'Optional. Blank = none.', 'mkt', 22],
   ['ctl', 'Gentell WC Transition Lead email', 'Optional. Their Gentell email (anyone in the company address book), or Use regional (the facility\'s Regional Manager). Blank → {RULES} picks one.', '', 28],
   ...BULK_PRE.map(k => ['pre_' + k, 'Already done: ' + PRE_HDR[k], ((PRE_ITEMS.find(x => x[0] === k) || [])[2] || '') + ' Yes or blank.', 'yes', 16]),
+  ['emrUser', 'Emr Username', 'Only with "Already done: Corporate has EMR access". For the whole corporate: every row of a corporate needs the same one, or blank. Leave blank if the corporate already has one in the app.', '', 22],
   ['pn', 'Brightree name', 'Only with "Already done: Added to Brightree". Exactly as Brightree shows it.', '', 28],
   ['gdd', 'GDD orders?', 'Only with "Already done: GDD question answered". Yes or No.', 'yesno', 12],
   ['gddWh', 'GDD warehouse', 'Only when "GDD orders?" is Yes.', 'wh', 20],
@@ -183,6 +184,7 @@ async function bulkRead(file, kind) {
   else return { err: 'Upload the template as .xlsx or .csv.' };
   if (!grid.length) return { err: 'The file is empty.' };
   const head = grid[0].map(hdrKey), map = {}, unknown = [];
+  if (head.includes('already done: corporate set up in the portal')) return { err: 'This file is from an older template: "Already done: Corporate set up in the portal" is now "Price table" (fill it in to skip the price table request) and "Already done: Corporate has EMR access" with "Emr Username". Download a new template and copy the rows over.' };
   head.forEach((h, i) => { if (!h) return; const c = cols.find(x => hdrKey(x[1]) === h || HDR_OLD[h] === x[0]); if (c) { if (map[c[0]] === undefined) map[c[0]] = i; } else unknown.push(grid[0][i]); });
   const missing = cols.filter(c => map[c[0]] === undefined).map(c => c[1]);
   const rows = [];
@@ -265,6 +267,7 @@ function ctCheck(out) {
     v.implied = keys.filter(k => !picked.includes(k));
     // details only go with their step (the form only shows them then)
     const only = (fields, step, label) => { if (!keys.includes(step)) fields.forEach(f => { if (r[f]) E('"' + CT_COLS.find(c => c[0] === f)[1] + '" is filled, but "Already done: ' + label + '" isn\'t Yes. Clear it, or put Yes there.'); }); };
+    only(['emrUser'], 'emrc', PRE_HDR.emrc); v.emrUser = String(r.emrUser ?? '').trim();
     only(['pn'], 'added', PRE_HDR.added); only(['gdd', 'gddWh'], 'gdd', PRE_HDR.gdd); only(['wound', 'regional'], 'wr', PRE_HDR.wr); only(['ord', 'dos', 'del', 'cad'], 'sched', PRE_HDR.sched);
     const i = { pn: r.pn, gdd: '', gddWh: '', wound: null, regional: null, ord: '', dos: '', del: '', cad: '' };
     if (r.gdd) { const yn = yesNo(r.gdd); if (yn === null) E('"GDD orders?" should be Yes or No.'); else i.gdd = yn ? 'Yes' : 'No'; }
@@ -279,17 +282,21 @@ function ctCheck(out) {
     for (const k of ['ord', 'dos', 'del']) { if (!r[k]) continue; const d = normDate(r[k]); if (!d) E('"' + CT_COLS.find(c => c[0] === k)[1] + '": "' + r[k] + '" isn\'t a date.'); else i[k] = d; }
     if (r.cad) { const c = ['Monthly', 'Weekly', 'Biweekly'].find(x => lc(x) === lc(r.cad)); if (!c) E('"Enteral ships" should be Monthly, Weekly or Biweekly.'); else i.cad = c; }
     v.info = i;
-    if (!o.errs.length) { const pe = preInfoProblem(keys, i) || schedPast(keys, i); if (pe) E(pe.replace(/^"Scheduled": /, '"Already done: Scheduled": ')); }
+    if (!o.errs.length) { const pe = preInfoProblem(keys.filter(k => k !== 'emrc'), i) || schedPast(keys, i); if (pe) E(pe.replace(/^"Scheduled": /, '"Already done: Scheduled": ')); }
     // same rules as the request form
     if (v.pre.wr && v.unknown) E('"Already done: FastCare info gathered" needs the corporate (FastCare is where the transition lead would find it).');
     if (v.pre.wr && !v.address && !v.pre.added) E('"Already done: FastCare info gathered" needs the address: Amy needs it to add the facility to Brightree. Add it, or put Yes in "Already done: Added to Brightree".');
-    if (v.pre.corp && v.unknown) E('"Already done: Corporate set up in the portal" needs the corporate.');
+    if (v.pre.emrc && v.unknown) E('"Already done: Corporate has EMR access" needs the corporate.');
     const dup = st.facs.find(f => !f.archived && !f.complete && lc(f.name) === lc(v.name));
     if (dup) o.warns.push('Already in the tracker (CT-' + pad(dup.id) + '). Upload only if this really is a new request.');
   });
   // within the file: same facility twice, and corporates that disagree with each other or with the app
   const byName = {}; out.forEach(o => { if (o.v.name) (byName[lc(o.v.name)] = byName[lc(o.v.name)] || []).push(o); });
   Object.values(byName).filter(a => a.length > 1).forEach(a => a.forEach(o => o.errs.push('This facility is in the file ' + a.length + ' times (rows ' + a.map(x => x.row).join(', ') + ').')));
+  out.forEach(o => { const v = o.v; if (!v.none || !v.pre.emrc) return; const g = grp(v.group);
+    if (g && g.emr && v.emrUser && lc(v.emrUser) !== lc(g.emr)) o.errs.push(g.name + ' already has the "Emr Username" "' + g.emr + '" in the app. Leave it blank, or change it on the corporate page.');
+    else if (!v.emrUser && !emrLogin(g)) o.errs.push('"Already done: Corporate has EMR access": type the "Emr Username".');
+    else v.corpEmr = g && g.emr ? '' : v.emrUser; });
   const byCorp = {}; out.forEach(o => { if (o.v.group && !o.v.none) (byCorp[lc(o.v.group)] = byCorp[lc(o.v.group)] || []).push(o); });
   Object.values(byCorp).forEach(a => {
     const g = grp(a[0].v.group);
@@ -299,7 +306,15 @@ function ctCheck(out) {
     const ps = [...new Set(a.map(o => o.v.price).filter(Boolean).map(lc))];
     if (ps.length > 1) a.forEach(o => o.errs.push('"Price table" is for the whole corporate: rows of ' + a[0].v.group + ' have different ones (' + [...new Set(a.map(x => x.v.price).filter(Boolean))].join(', ') + '). Use 1, or leave the others blank.'));
     else { const pr = (a.find(o => o.v.price) || { v: {} }).v.price || ''; a.forEach(o => o.v.corpPrice = pr); }
-    const cs = [...new Set(a.map(o => !!o.v.pre.corp))]; if (cs.length > 1) a.forEach(o => o.errs.push('"Already done: Corporate set up in the portal" is for the whole corporate: every row of ' + a[0].v.group + ' needs the same answer.'));
+    const cs = [...new Set(a.map(o => !!o.v.pre.emrc))]; if (cs.length > 1) a.forEach(o => o.errs.push('"Already done: Corporate has EMR access" is for the whole corporate: every row of ' + a[0].v.group + ' needs the same answer.'));
+    const us = [...new Set(a.map(o => o.v.emrUser).filter(Boolean).map(lc))];
+    if (us.length > 1) a.forEach(o => o.errs.push('"Emr Username" is for the whole corporate: rows of ' + a[0].v.group + ' have different ones. Use 1, or leave the others blank.'));
+    else if (cs.length === 1 && cs[0]) {
+      const u = (a.find(o => o.v.emrUser) || { v: {} }).v.emrUser || '';
+      if (g && g.emr && u && lc(u) !== lc(g.emr)) a.forEach(o => o.errs.push(g.name + ' already has the "Emr Username" "' + g.emr + '" in the app. Leave it blank, or change it on the corporate page.'));
+      else if (!u && !emrLogin(g)) a.forEach(o => o.errs.push('"Already done: Corporate has EMR access": type the "Emr Username" for ' + a[0].v.group + ' (on 1 row is enough).'));
+      else a.forEach(o => o.v.corpEmr = g && g.emr ? '' : u);
+    }
   });
   return out;
 }
@@ -334,7 +349,7 @@ function ctBuild(checked, ids) {
   st.reqs.push(req);
   const created = checked.map((o, i) => {
     const v = o.v;
-    if (v.group) { const g = ensureGroup(v.group, v.none); if (v.pre.corp && !g.price) g.existing = true; setReqPrice(g, v.corpPrice); g.cov = Object.assign({}, v.corpCov || v.cov, g.cov || {}); }
+    if (v.group) { const g = ensureGroup(v.group, v.none); if (v.pre.emrc && v.corpEmr && !g.emr) g.emr = v.corpEmr; setReqPrice(g, v.corpPrice); g.cov = Object.assign({}, v.corpCov || v.cov, g.cov || {}); }
     const f = { id: ids[i], req: req.key, name: v.name, address: v.address, state: v.state, group: v.group ? grp(v.group).name : '', pendingCov: Object.assign({}, v.cov), rep: v.rep, clin: v.rep, am: v.am, acct: v.acct, contacts: [], requested: st.today, requester: me(), why: v.why, files: [], bulkRow: o.row };
     if (v.ctl) f.ctl = Object.assign({}, v.ctl);
     if (v.mkt) f.mkt = v.mkt;
@@ -416,7 +431,7 @@ function ctCard(o) {
   const i = v.info || {}, cc = v.corpCov || {}, cov = AREAS.map(a => a + ': ' + (v.cov[a] ? v.cov[a] + (cc[a] && cc[a] !== v.cov[a] ? ' (this facility only)' : '') : cc[a] ? cc[a] + ' (corporate\'s)' : 'not sure')).join(' · ');
   const repTxt = v.rep ? nameOf(v.rep) : isAutoAcct(v.acct) ? 'picked at scheduling' : (g && g.rep ? nameOf(g.rep) + ' (corporate rule)' : 'not picked: ' + roleName('rules') + ' picks');
   return `<div class="card ${o.errs.length ? 'bulkbad' : ''}" style="padding:10px"><div class="row" style="justify-content:space-between;align-items:baseline"><b>${esc(v.name || '(no name)')}</b><span class="meta">Row ${o.row}</span></div>${bulkMsgs(o)}
-  <div class="kv" style="margin-top:6px">${pv('Address', v.address ? esc(v.address) : '<span class="meta">none (found on the FastCare task)</span>')}${pv('Corporate', v.none ? esc(v.group) + ' <span class="tag">no corporate</span>' : v.unknown ? '<span class="meta">not known yet (FastCare task)</span>' : esc(v.group) + (g ? ' <span class="meta">(already in the app)</span>' : ' <span class="tag">new to the app</span>'))}${pv('Reason', esc(v.why) || '-')}${pv('Areas of care', esc(cov))}${v.corpPrice ? pv('Price table', esc(v.corpPrice) + ' <span class="meta">(whole corporate)</span>') : ''}${pv('Account manager', esc(nameOf(v.acct)) || '-')}${pv('Intake rep', esc(repTxt))}${pv('Marketing rep', esc(mktName(v.mkt)) || 'None')}${pv('Transition lead', esc(nameOf(v.am)) || (g && g.am ? esc(nameOf(g.am)) + ' (corporate rule)' : '<span class="meta">' + esc(nameOf(fallbackOwner())) + ' (nobody picked)</span>'))}${pv('Gentell WC Transition Lead', v.ctl ? esc(ctlLabel(v.ctl)) : '<span class="meta">' + esc(roleName('rules')) + ' picks one</span>')}${pv('Already done', pre.length ? esc(pre.join(', ')) : '-')}${i.pn ? pv('Brightree name', esc(i.pn)) : ''}${i.gdd ? pv('GDD orders', esc(i.gdd) + (i.gddWh ? ' (' + esc(i.gddWh) + ')' : '')) : ''}${i.wound ? pv('Wound rep / regional', esc(i.wound.name) + ' / ' + esc(i.regional ? i.regional.name : '-')) : ''}${i.ord ? pv('Scheduled', 'Ordering ' + fmtS(i.ord) + ' · DOS ' + fmtS(i.dos) + ' · delivery ' + fmtS(i.del) + ' · enteral ' + esc(i.cad || 'Monthly')) : ''}${f && f.dates && !i.ord ? pv('Dates now', 'Ordering ' + fmtS(f.dates.ord) + ' · DOS ' + fmtS(f.dates.dos)) : ''}</div>${o.errs.length ? '' : bulkMade(o)}</div>`;
+  <div class="kv" style="margin-top:6px">${pv('Address', v.address ? esc(v.address) : '<span class="meta">none (found on the FastCare task)</span>')}${pv('Corporate', v.none ? esc(v.group) + ' <span class="tag">no corporate</span>' : v.unknown ? '<span class="meta">not known yet (FastCare task)</span>' : esc(v.group) + (g ? ' <span class="meta">(already in the app)</span>' : ' <span class="tag">new to the app</span>'))}${pv('Reason', esc(v.why) || '-')}${pv('Areas of care', esc(cov))}${v.corpPrice ? pv('Price table', esc(v.corpPrice) + ' <span class="meta">(whole corporate)</span>') : ''}${pv('Account manager', esc(nameOf(v.acct)) || '-')}${pv('Intake rep', esc(repTxt))}${pv('Marketing rep', esc(mktName(v.mkt)) || 'None')}${pv('Transition lead', esc(nameOf(v.am)) || (g && g.am ? esc(nameOf(g.am)) + ' (corporate rule)' : '<span class="meta">' + esc(nameOf(fallbackOwner())) + ' (nobody picked)</span>'))}${pv('Gentell WC Transition Lead', v.ctl ? esc(ctlLabel(v.ctl)) : '<span class="meta">' + esc(roleName('rules')) + ' picks one</span>')}${pv('Already done', pre.length ? esc(pre.join(', ')) : '-')}${v.pre.emrc && v.corpEmr ? pv('Emr Username', esc(v.corpEmr) + ' <span class="meta">(whole corporate)</span>') : ''}${i.pn ? pv('Brightree name', esc(i.pn)) : ''}${i.gdd ? pv('GDD orders', esc(i.gdd) + (i.gddWh ? ' (' + esc(i.gddWh) + ')' : '')) : ''}${i.wound ? pv('Wound rep / regional', esc(i.wound.name) + ' / ' + esc(i.regional ? i.regional.name : '-')) : ''}${i.ord ? pv('Scheduled', 'Ordering ' + fmtS(i.ord) + ' · DOS ' + fmtS(i.dos) + ' · delivery ' + fmtS(i.del) + ' · enteral ' + esc(i.cad || 'Monthly')) : ''}${f && f.dates && !i.ord ? pv('Dates now', 'Ordering ' + fmtS(f.dates.ord) + ' · DOS ' + fmtS(f.dates.dos)) : ''}</div>${o.errs.length ? '' : bulkMade(o)}</div>`;
 }
 function nfCard(o) {
   const v = o.v, d = ui.bulk.dry && ui.bulk.dry.byId[o.row], n = d ? d.obj : null;
