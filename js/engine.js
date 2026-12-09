@@ -318,6 +318,21 @@ function stageOf(f) {
 }
 function atRisk(f) { const d = f.dates; return !!(d && !f.email1 && !f.hold && !f.complete && addWork(st.today, 3) >= d.ord); }
 
+// price table typed on a request (form or bulk upload), Dec 9 2026: a corporate that already has a different one (not the automatic default) blocks it
+function reqPriceProblem(gname, price) {
+  const g = gname && grp(gname); price = String(price || '').trim();
+  if (!price || !g || !g.price || g.priceAuto || lc(g.price.trim()) === lc(price)) return '';
+  return g.name + ' already has the price table "' + g.price + '" in the app. Leave it blank, or change it in Tracker → Corporates.';
+}
+function setReqPrice(g, price) { price = String(price || '').trim(); if (!g || !price || (g.price && !g.priceAuto)) return; g.price = price; g.priceAuto = false; g.priceReq = true; }
+// tracker → Corporates: change a corporate's price table (every facility in it follows; set-up ones get "Update the portal" from trackPortal)
+function setCorpPrice(g, price, by, byName) {
+  price = String(price || '').trim(); if (!g || !price) return;
+  if (price !== g.price) { g.priceWas = g.price || ''; g.price = price; g.priceAuto = false; g.priceReq = false; (g.priceLog = g.priceLog || []).push({ on: st.today, by, byName, from: g.priceWas, to: price }); }
+  st.tasks.filter(t => !t.fac && lc(t.group) === lc(g.name) && t.type === 'PRICE' && !done(t)).forEach(t => finishTask(t, by, byName + ' (Tracker → Corporates)'));
+}
+// facilities whose portal setup is done (they get "Update the portal" when the price table changes)
+const portalSetFacs = g => facsOfGroup(g.name).filter(f => !f.deleted && !f.archived && (done(fTask(f, 'PORTAL_SETUP')) || preDone(f, 'ps')));
 // a corporate we already work with in the portal (price table, EMR access) that's new to this app
 const hasPrice = g => !!(g && (g.price || g.existing));
 // "already done" flags. Since Oct 19 2026 (f.pre.v2) FastCare and the contacts request are 2 steps (wr, e3), and so are
@@ -1807,7 +1822,7 @@ function unmarkStep(f, k, by, byName) {
     case 'corp': {
       facsOfGroup(g.name).forEach(x => { if (x.pre) delete x.pre.corp; });
       g.existing = false;
-      if (g.price && !g.priceAuto) { g.priceWas = g.price; g.price = ''; }
+      if (g.price && !g.priceAuto && !g.priceReq) { g.priceWas = g.price; g.price = ''; } // a price table typed on the request stays
       if (g.emr) { g.emrWas = g.emr; g.emr = ''; g.emrNew = false; }
       ['PRICE', 'EMR'].forEach(type => { const ts = st.tasks.filter(t => !t.fac && lc(t.group) === lc(g.name) && t.type === type && done(t)); const t = ts[ts.length - 1]; if (t && !reopenTask(t, '', by, byName, true)) reopened.push(t); });
       break; }

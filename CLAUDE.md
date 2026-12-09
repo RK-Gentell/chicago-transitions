@@ -365,6 +365,14 @@ Waiting tasks (`isWaiting`: `opensOn` after today) are left out of "My tasks", "
 - "Reassigned to you" (E20, incl. the "Transition Lead" follow email) lists the notes (`taskNotesMail`, Raizy approved). No other email has them.
 - Cards: latest note (`noteMark`) on the non-lead My tasks cards and the old My tasks list; ✎ with all notes on hover on the lead's My work card rows.
 
+## Price table on the request + Tracker → Corporates (Dec 9 2026)
+- Still 1 price table per corporate (`g.price`); Raizy: no per-facility price tables.
+- Request form: "Price table" section, 1 optional box per corporate typed on the facility lines (`rqCorps`, `redrawPrice`, `readPrices`; "none" lines = the facility's own corporate, "?" lines get no box). Filled → `setReqPrice` sets `g.price`, `g.priceReq`, so run() never makes a PRICE task. It replaces the automatic Tier 2 default (`priceAuto`). Blank → PRICE task as before.
+- Blocked (`reqPriceProblem`): the corporate already has a different price table in the app that a person picked (not the automatic default). Same value (any case) is fine. The box shows "Already in the app: …".
+- Bulk upload: "Price table" column (`price` in `CT_COLS`). Every row of a corporate must agree (or be blank); "?" rows can't have one; same `reqPriceProblem`. `v.corpPrice` → `setReqPrice` in `ctBuild`; preview shows it.
+- "Corporate set up in the portal" unticked later (`unmarkStep` corp) keeps a price table from the request (`priceReq`). The corporate page and "Copy from corporate" clear `priceReq` when they change the price.
+- Tracker "Facilities | Corporates" switch (`ui.trkMode`, `trkSwitch`, `trackerCorpHtml`): 1 row per corporate with facilities: count, price table box + Save, areas of care, transition lead, EMR login, "Edit corporate". Save → confirm naming every facility in the corporate and the ones already set up in the portal → `setCorpPrice` (`g.priceLog`, closes an open PRICE task with the usual "Done by" email). Can't be cleared. Set-up facilities get "Update the portal" from `trackPortal` as before (`portalSetFacs`). `poll` skips while a price box has an unsaved change.
+
 ## Marketing rep (Dec 9 2026)
 - `f.mkt` = the facility's marketing rep (email); missing / '' = none (older facilities have none, nothing changes for them). Only Zevi Hofstatter can be picked (`MKT_REPS` in engine.js: matched by name on the Team list, else zevi@gentell.com). `mktList` / `mktOpts` / `mktName`; `mktSel` (ui.js) = the box, blank option "None".
 - `mktOf(f)` = `f.mkt`, else the corporate's `g.mkt` (corporate page "Rep rule" card, `ge_mkt`; blank = none). Not part of `RULE_POS` / `ruleNeeds`, so it never puts a facility on "Pick the reps".

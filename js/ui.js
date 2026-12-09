@@ -106,7 +106,8 @@ const bkCount = () => { const c = $('#bk_count'); if (c) c.textContent = ui.sel.
 async function poll() {
   if (ui.busy || document.visibilityState !== 'visible' || ui.openWork || ui.openTask || ui.openFac || ui.openGroup || ui.openNf || ui.next || ['new', 'nfnew', 'bulkct', 'bulknf', 'settings'].includes(ui.view)) return;
   const a = document.activeElement; if (a && a.dataset && a.dataset.leadnote) return; // typing notes on the tracker
-  if ([...document.querySelectorAll('#bkbox input, #bkbox select')].some(x => x.value)) return; // something typed into "Change selected"
+  if ([...document.querySelectorAll('#bkbox input, #bkbox select')].some(x => x.value)) return;
+  if ([...document.querySelectorAll('[data-cprice]')].some(x => x.value !== x.dataset.saved)) return; // price table typed on Tracker → Corporates, not saved yet // something typed into "Change selected"
   try { ui.busy = true; await STORE.load({ full: true }); await settle(); ui.busy = false; render(); } catch (e) { ui.busy = false; console.error(e); }
 }
 function readLink() {
@@ -251,7 +252,7 @@ function render() {
   else if (ui.view === 'inbox') m.innerHTML = inboxHtml();
   else if (ui.view === 'outbox') m.innerHTML = outboxHtml();
   else if (ui.view === 'settings') m.innerHTML = admin ? settingsHtml() : '<div class="empty">Only admins can change settings.</div>';
-  else if (ui.view === 'new') { m.innerHTML = requestHtml(); corpInfo(); }
+  else if (ui.view === 'new') { m.innerHTML = requestHtml(); corpInfo(); redrawPrice(); }
   else if (ui.view === 'nftracker') m.innerHTML = nfTrackerHtml();
   else if (ui.view === 'bulkct' || ui.view === 'bulknf') m.innerHTML = bulkHtml(ui.view === 'bulkct' ? 'ct' : 'nf');
   else if (ui.view === 'nfnew') { m.innerHTML = nfRequestHtml(); nfPreview('nf_'); }
@@ -279,11 +280,30 @@ function doneTable() {
   const th = ([k, l]) => `<th aria-sort="${S.k === k ? (S.dir > 0 ? 'ascending' : 'descending') : 'none'}">${k === 'fac' ? l : `<button class="thsort" data-donesort="${k}">${l}${S.k === k ? (S.dir > 0 ? ' ▲' : ' ▼') : ''}</button>`}</th>`;
   return `<h2>Recently done <span class="meta">${all.length}</span></h2><div class="tablewrap"><table><tr>${DONE_COLS.map(th).join('')}</tr>${shown.map(t => { const f = t.fac && facById(t.fac); const nd = t.nf && nfById(t.nf); return `<tr class="click" data-task="${esc(t.key)}"><td>${esc(taskTitle(t))}</td><td>${f ? facLink(f).replace('Facility page', esc(facName(f))) + chiTag(f) : nd ? esc(nd.name) + ' <span class="meta">(new facility)</span>' : '<span class="meta">' + esc(t.group === '__nocorp' ? '' : t.group) + '</span>'}</td><td>${esc(nameOf(t.assignee))}</td><td>${t.doneBy !== t.assignee ? '<b>' + esc(t.doneByName || nameOf(t.doneBy)) + '</b>' : esc(t.doneByName || nameOf(t.doneBy))}</td><td class="num">${fmtS(t.doneOn)}</td></tr>`; }).join('')}</table></div>${ts.length > 25 ? `<div style="margin-top:8px"><button class="btn sm" data-doneall>${ui.doneAll ? 'Show the latest 25' : 'Show all ' + ts.length}</button></div>` : ''}`;
 }
+// tracker: "Facilities" (rows per facility) or "Corporates" (corporate-level info, price table edited right in the row), Dec 9 2026
+const trkSwitch = () => `<div class="row" style="margin-bottom:10px;gap:6px" role="tablist">${[['fac', 'Facilities'], ['corp', 'Corporates']].map(([v, l]) => `<button class="btn sm ${(ui.trkMode || 'fac') === v ? 'pri' : ''}" data-trkmode="${v}" role="tab" aria-selected="${(ui.trkMode || 'fac') === v}">${l}</button>`).join('')}</div>`;
+function trackerCorpHtml() {
+  const q = lc(ui.q);
+  const gs = Object.values(st.groups).filter(g => facsOfGroup(g.name).some(f => !f.deleted)).filter(g => !q || lc(g.name + ' ' + facsOfGroup(g.name).map(f => facName(f) + ' ' + f.name).join(' ')).includes(q)).sort((a, b) => a.name.localeCompare(b.name));
+  const row = g => {
+    const fs = facsOfGroup(g.name).filter(f => !f.deleted), open = fs.filter(f => !f.complete), set = portalSetFacs(g).length, pt = st.tasks.find(t => t.type === 'PRICE' && !t.fac && lc(t.group) === lc(g.name) && !done(t));
+    const cov = covKnown(g) ? AREAS.map(a => a + ': ' + g.cov[a]).join('; ') : '<span class="meta">missing</span>';
+    return `<tr data-corprow="${esc(g.name)}"><td><b>${esc(g.name)}</b>${g.standalone ? ' <span class="tag">no corporate</span>' : ''}</td><td title="${esc(fs.map(facName).join(', '))}">${fs.length} <span class="meta">(${open.length} open)</span></td>
+      <td style="min-width:240px"><div class="row" style="gap:6px;flex-wrap:nowrap"><input type="text" data-cprice="${esc(g.name)}" value="${esc(g.price || '')}" data-saved="${esc(g.price || '')}" placeholder="${g.existing && !g.price ? 'In the portal already' : 'Not picked yet'}" aria-label="Price table for ${esc(g.name)}"><button class="btn sm" data-cpsave="${esc(g.name)}">Save</button></div>
+      <div class="meta" style="margin-top:3px">For all ${fs.length} facilit${fs.length === 1 ? 'y' : 'ies'} in this corporate${g.priceAuto ? '. Default (areas of care)' : ''}${pt ? '. Waiting on ' + esc(nameOf(pt.assignee)) : ''}${set ? '. ' + set + ' set up in the portal: changing it gives the transition lead an "Update the portal" task' : ''}.</div></td>
+      <td class="meta" style="max-width:260px">${cov}</td><td>${esc(nameOf(g.am)) || '<span class="meta">-</span>'}</td><td>${esc(g.emr) || '<span class="meta">none yet</span>'}</td><td><button class="btn sm" data-editgrp="${esc(g.name)}">Edit corporate</button></td></tr>`;
+  };
+  return `<h1>Tracker</h1><p class="sub">Corporate info is the same for every facility in the corporate. Change the price table right here and click Save: every facility in that corporate uses it. "Edit corporate" changes everything else (rep rule, areas of care, contacts).</p>${trkSwitch()}
+  <div class="filters"><input type="text" id="tq" placeholder="Search corporate or facility" value="${esc(ui.q)}"></div>
+  <div id="cp_err"></div><div class="tablewrap"><table><tr><th>Corporate</th><th>Facilities</th><th>Price table</th><th>Areas of care</th><th>Transition lead</th><th>EMR login</th><th></th></tr>${gs.map(row).join('') || '<tr><td colspan="7" class="meta">No corporates here.</td></tr>'}</table></div>`;
+}
 function trackerHtml() {
+  if (ui.trkMode === 'corp') return trackerCorpHtml();
   const q = lc(ui.q), F = ui.trackerFilter;
   const fs = st.facs.filter(f => !f.deleted && (F === 'all' || (F === 'active' && !f.complete && !f.hold) || (F === 'complete' && f.complete) || (F === 'hold' && f.hold)) && (!q || lc(facName(f) + ' ' + f.name + ' ' + f.group + ' CT-' + pad(f.id)).includes(q)));
   const R = peopleOpts(repList()), A = peopleOpts(amList());
   return `<h1>Tracker</h1><p class="sub">Replaces both Chicago tabs on the sheet. Click a row for the facility page; "Edit details" opens it with every detail ready to change. Type in "Transition lead notes" right here: it saves when you click out of the box. Tick rows to change reps, leads, the wound rep / regional or the stage for all of them at once.</p>
+  ${trkSwitch()}
   <div class="filters"><input type="text" id="tq" placeholder="Search facility, corporate, CT number" value="${esc(ui.q)}">${[['active', 'Active'], ['hold', 'On hold'], ['complete', 'Complete'], ['all', 'All']].map(([v, l]) => `<button class="btn sm ${F === v ? 'pri' : ''}" data-tfilter="${v}">${l}</button>`).join('')}<button class="btn sm" id="csv">Download as Excel (CSV)</button></div>
   <details class="card bulk" id="bkbox" ${ui.bkOpen ? 'open' : ''} style="padding:10px"><summary><b>Change selected</b> <span class="meta" id="bk_count">${ui.sel.size} selected</span>${tip('Tick rows below (or the box at the top of the list to tick everything shown), fill only what should change, then "Apply to selected". Blank boxes aren\'t changed. Works like "Edit details" on each facility: a new transition lead gets an email, an intake rep changed after the handoff email tells the transition lead to send a correction, and picking the wound rep and regional closes an open FastCare task.')}</summary>
     <div class="row" style="margin-top:8px">${fld('Intake rep', sel('bk_rep', R, '', true))}${fld('Clinical rep', sel('bk_clin', [['__same', 'Same as intake rep'], ...R], '', true))}${fld('Account manager', sel('bk_acct', R, '', true))}${fld('Transition lead', sel('bk_am', A, '', true))}${fld('Marketing rep', mktSel('bk_mkt', '', 'Select…'))}</div>
@@ -375,6 +395,7 @@ function requestHtml() {
       <textarea id="rq_fac" aria-label="Facilities being transferred" style="min-height:90px">${demo ? 'Waters Of Lagrange; 123 Demo St, LaGrange, IN 46761; Infinity Healthcare Management\nWaters Of Princeton; 456 Demo Ave, Princeton, IN 47670; Infinity Healthcare Management' : ''}</textarea><div id="rq_corpinfo" class="note"></div></section>
     <section><h2 class="rqh">Reason for transition</h2><textarea id="rq_why" class="plain" aria-label="Reason for transition">${demo ? 'Infinity is moving its Indiana buildings to Lakewood. Chicago already knows (demo).' : ''}</textarea></section>
     <section><h2 class="rqh">Areas of care${tip('Leave "Not sure" and the app asks you later.')}</h2><div class="areas">${AREAS.map(a => fld(a, sel('rq_' + a, [...covOpts(a), 'Not sure'], 'Not sure', true))).join('')}</div><div class="predone" style="margin-top:8px">${chk('rq_covdiff', 'Some facilities have different areas of care' + tip('The areas above are the corporate\'s. Pick a different answer only where a facility is different. "Same as above" = the corporate\'s.'))}</div><div id="rq_covfac"></div></section>
+    <section><h2 class="rqh">Price table${tip('Optional, 1 per corporate. Filled in: nobody gets a "Price table" task for that corporate. Blank: ' + esc(roleName('price')) + ' is asked once the areas of care are known, as before.')}</h2><div id="rq_price"></div></section>
     <section><h2 class="rqh">GNS Lakewood roles${tip('All optional. No intake rep: the corporate rule, or ' + esc(roleName('rules')) + ' picks one. The account manager gets copied on the emails the intake rep gets. The transition lead runs this transition: gets the tasks and emails.')}</h2>
       <div class="row">${fld('Account manager', sel('rq_acct', peopleOpts(repList()), '', true))}${fld('Intake rep', sel('rq_rep', peopleOpts(repList()), '', true))}${fld('Transition lead', sel('rq_am', peopleOpts(amList()), '', true))}${fld('Marketing rep', mktSel('rq_mkt', ''), 'Optional. Blank = none.')}</div></section>
     <section><h2 class="rqh">Gentell WC${tip('Optional. The Gentell WC Transition Lead sends the transfer email to the facility. Anyone at Gentell: start typing a name. They\'re copied on the Chicago handoff email and the in-service &amp; contacts request to the wound rep and regional. Blank: ' + esc(roleName('rules')) + ' picks one.')}</h2>
@@ -400,6 +421,26 @@ function redrawCovFac() {
 }
 // facility-only areas of care from the request form, per line (only the ones that differ from "Same as above")
 function readCovFac(i) { const o = {}; if (!V('rq_covdiff')) return o; AREAS.forEach((a, j) => { const v = V('rq_cf_' + i + '_' + j); if (v && v !== SAME_COV) o[a] = v; }); return o; }
+// "Price table": 1 box per corporate typed on the facility lines (Dec 9 2026). Keeps what's typed by corporate name.
+function rqCorps() {
+  const out = [], seen = {};
+  V('rq_fac').split('\n').map(l => l.trim()).filter(Boolean).forEach(l => {
+    const p = l.split(';').map(x => x.trim()), name = p[0], c3 = p[2] || ''; if (!name) return;
+    const none = /^(none|no corporate|standalone)$/i.test(c3); if (!none && (!c3 || c3 === '?')) { seen.__unknown = 1; return; }
+    const g = none ? name : c3; if (seen[lc(g)]) return; seen[lc(g)] = 1; out.push({ name: grp(g) ? grp(g).name : g, none });
+  });
+  return { list: out, unknown: !!seen.__unknown };
+}
+function redrawPrice() {
+  const box = document.getElementById('rq_price'); if (!box) return;
+  const keep = {}; box.querySelectorAll('[data-prcorp]').forEach(e => { keep[lc(e.dataset.prcorp)] = e.value; });
+  const { list, unknown } = rqCorps();
+  box.innerHTML = (list.length ? '<div class="row">' + list.map((c, i) => { const g = grp(c.name), has = g && g.price && !g.priceAuto;
+    return fld(esc(c.name) + (c.none ? ' <span class="meta">(no corporate)</span>' : ''), `<input type="text" id="rq_pr_${i}" data-prcorp="${esc(c.name)}" value="${esc(keep[lc(c.name)] || '')}" placeholder="e.g. Infinity (GNS G/XCEL25)" aria-label="Price table for ${esc(c.name)}">` + (has ? '<div class="meta" style="margin-top:3px">Already in the app: "' + esc(g.price) + '". Leave blank.</div>' : g && g.priceAuto ? '<div class="meta" style="margin-top:3px">Now the default (' + esc(g.price) + ') because of the areas of care. Type one to use it instead.</div>' : ''));
+  }).join('') + '</div>' : '<div class="meta">' + (unknown ? '' : 'Add the facilities above first.') + '</div>')
+    + (unknown ? '<div class="meta">Facilities with no corporate yet: the price table is asked once the corporate is known.</div>' : '');
+}
+const readPrices = () => { const o = {}; document.querySelectorAll('#rq_price [data-prcorp]').forEach(e => { const v = e.value.trim(); if (v) o[lc(e.dataset.prcorp)] = v; }); return o; };
 // under the facilities box: which corporates are new to the app (catches typos)
 function corpInfo() {
   const box = $('#rq_corpinfo'); if (!box) return;
@@ -426,6 +467,9 @@ function parseRequest() {
     if (dup && !ui.confirmDup) { ui.confirmDup = true; return { err: '"' + name + '" is already in the tracker (CT-' + pad(dup.id) + '). Submit again if this really is a new request.' }; }
     out.push({ name, address: address ? normAddr(address) : '', group, none, state: stateFrom(address) });
   }
+  // price tables: a corporate that already has a different one blocks the request
+  const prices = readPrices();
+  for (const l of out) { const e = l.group && reqPriceProblem(l.group, prices[lc(l.group)]); if (e) return { err: 'Price table: ' + e }; }
   // info the ticked "already done" steps need, per facility
   const keys = stepChain(PRE_ITEMS.map(x => x[0]).filter(k => V('rq_pre_' + k)));
   for (let i = 0; i < out.length; i++) {
@@ -433,7 +477,7 @@ function parseRequest() {
     if (e) return { err: e + ' (under "Already done")' };
     out[i].info = info;
   }
-  return { lines: out };
+  return { lines: out, prices };
 }
 async function submitRequest() {
   const p = parseRequest();
@@ -454,7 +498,7 @@ async function submitRequest() {
     const corpPick = {}; p.lines.forEach((l, i) => { if (l.group) (corpPick[lc(l.group)] = corpPick[lc(l.group)] || []).push(readCovFac(i)); });
     Object.keys(corpPick).forEach(k => corpPick[k] = Object.assign(corpCovPick(corpPick[k]), covIn));
     const created = p.lines.map((l, i) => {
-      if (l.group) { const g = ensureGroup(l.group, l.none); if (pre.corp && !g.price) g.existing = true; g.cov = Object.assign({}, corpPick[lc(l.group)], g.cov || {}); if (corp.length && !(g.contacts || []).length) g.contacts = corp.map(c => ({ first: c.first, last: c.last, dept: c.dept, note: c.note, email: c.email })); }
+      if (l.group) { const g = ensureGroup(l.group, l.none); if (pre.corp && !g.price) g.existing = true; setReqPrice(g, p.prices[lc(l.group)]); g.cov = Object.assign({}, corpPick[lc(l.group)], g.cov || {}); if (corp.length && !(g.contacts || []).length) g.contacts = corp.map(c => ({ first: c.first, last: c.last, dept: c.dept, note: c.note, email: c.email })); }
       const f = { id: ids[i], req: req.key, name: l.name, address: l.address, state: l.state, group: l.group ? grp(l.group).name : '', pendingCov: Object.assign({}, covIn), rep, clin: rep, am, acct, contacts: [], requested: st.today, requester: me(), why, files: saved };
       if (ctl) f.ctl = ctl;
       if (mkt) f.mkt = mkt;
@@ -799,6 +843,18 @@ document.addEventListener('click', async e => {
   if (T.id === 'tf_ex') { fillExample(taskByKey(ui.openTask)); return; }
   if (T.id === 'csv') { trackerCsv(); return; }
   if (T.id === 'loadarch') { ui.busy = true; try { await STORE.load({ archived: true }); } finally { ui.busy = false; } ui.trackerFilter = 'all'; render(); toast('Archived facilities loaded'); return; }
+  const tm = T.closest('[data-trkmode]'); if (tm) { ui.trkMode = tm.dataset.trkmode; render(); return; }
+  const cps = T.closest('[data-cpsave]'); if (cps) {
+    const name = cps.dataset.cpsave, inp = [...document.querySelectorAll('[data-cprice]')].find(e => e.dataset.cprice === name), val = inp ? inp.value.trim() : '', g = grp(name);
+    const err = m => { $('#cp_err').innerHTML = '<div class="err">' + esc(m) + '</div>'; };
+    if (!g) return err(name + ' isn\'t in the app anymore. Reload the page.');
+    if (!val) return err(g.price ? 'The price table can\'t be cleared. Type the right one for ' + g.name + '.' : 'Type the price table for ' + g.name + '.');
+    if (val === (g.price || '')) { toast('No change'); return; }
+    const fs = facsOfGroup(g.name).filter(f => !f.deleted), set = portalSetFacs(g);
+    if (!confirm('Change the price table for ' + g.name + (g.price ? ' from "' + g.price + '"' : '') + ' to "' + val + '"?\n\nThis changes it for all ' + fs.length + ' facilit' + (fs.length === 1 ? 'y' : 'ies') + ' in this corporate: ' + fs.map(facName).join(', ') + '.' + (set.length ? '\n\n' + set.length + ' already set up in the portal (' + set.map(facName).join(', ') + '): their transition lead gets an "Update the portal" task.' : ''))) return;
+    await act(() => { setCorpPrice(grp(name), val, me(), meName()); }, 'Price table saved for ' + g.name);
+    return;
+  }
   const tf = T.closest('[data-tfilter]'); if (tf) { ui.trackerFilter = tf.dataset.tfilter; render(); return; }
   const of = T.closest('[data-outfilter]'); if (of) { ui.outFilter = of.dataset.outfilter; render(); return; }
   // email-button answers (GDD "No", pumps "Checked")
@@ -849,7 +905,7 @@ document.addEventListener('click', async e => {
   if (T.id === 'bk_hgo') { const v2 = $('#bk_hold').value, sel = [...ui.sel]; if (!sel.length || !v2) { toast('Tick rows and pick a stage.'); return; } await act(() => { sel.forEach(i => { const f = facById(i); if (f && !!f.hold !== (v2 === 'On hold')) holdToggle(f, v2 === 'On hold', meName()); }); }, 'Updated ' + sel.length + ' facilities'); return; }
   const cp = T.closest('[data-copy]'); if (cp) {
     const to = cp.dataset.copy, src = document.querySelector(`[data-copysrc="${CSS.escape(to)}"]`).value; if (!src) { toast('Pick a corporate to copy from.'); return; }
-    await act(() => { const g = grp(to), s = grp(src); if (!g || !s) return false; g.cov = { ...s.cov }; g.price = s.price; g.rep = s.rep; g.clin = s.clin; g.am = s.am; g.acct = s.acct; if (partialRule(s)) { g.ruleIndiv = [...s.ruleIndiv]; g.clinSame = !!s.clinSame; } else { delete g.ruleIndiv; delete g.clinSame; }
+    await act(() => { const g = grp(to), s = grp(src); if (!g || !s) return false; g.cov = { ...s.cov }; if (s.price !== g.price) g.priceReq = false; g.price = s.price; g.rep = s.rep; g.clin = s.clin; g.am = s.am; g.acct = s.acct; if (partialRule(s)) { g.ruleIndiv = [...s.ruleIndiv]; g.clinSame = !!s.clinSame; } else { delete g.ruleIndiv; delete g.clinSame; }
       st.tasks.filter(t => !t.fac && lc(t.group) === lc(to) && !done(t) && ['AREAS', 'PRICE', 'RULE'].includes(t.type)).forEach(t => finishTask(t, me(), meName() + ' (copied from ' + src + ')'));
       facsOfGroup(to).forEach(f => applyRule(f, g)); }, 'Copied from ' + src); return; }
   if (T.closest('[data-addcts]')) { const id = ui.openFac, v2 = readContacts('fac_cts'); if (!v2.length) return; const er = ceErr('fac_cts'); if (er) { $('#fac_err').innerHTML = '<div class="err">' + esc(er) + '</div>'; return; } await act(() => { addContacts(facById(id), v2, meName()); }, 'Contacts added'); return; }
@@ -949,7 +1005,7 @@ document.addEventListener('submit', async e => {
     AREAS.forEach(a => vals.cov[a] = V('ge_cov_' + a));
     const ok = await act(() => {
       // the rep rule: only rewritten when it changed, so older corporates keep working exactly as before unless someone edits their rule
-      const g = grp(name); if (ruleChanged) setRule(g, vals); g.cov = g.cov || {}; AREAS.forEach(a => { if (vals.cov[a]) g.cov[a] = vals.cov[a]; }); if (vals.price !== g.price) g.priceAuto = false; g.price = vals.price; g.emr = vals.emr; g.contacts = vals.contacts.map(c => ({ first: c.first, last: c.last, dept: c.dept, note: c.note, email: c.email })); g.noteDone = vals.note; g.standalone = vals.sa;
+      const g = grp(name); if (ruleChanged) setRule(g, vals); g.cov = g.cov || {}; AREAS.forEach(a => { if (vals.cov[a]) g.cov[a] = vals.cov[a]; }); if (vals.price !== g.price) { g.priceAuto = false; g.priceReq = false; } g.price = vals.price; g.emr = vals.emr; g.contacts = vals.contacts.map(c => ({ first: c.first, last: c.last, dept: c.dept, note: c.note, email: c.email })); g.noteDone = vals.note; g.standalone = vals.sa;
       // Gentell WC Transition Lead on the corporate: fills facilities that have none (applyRule); "Apply to open facilities" overwrites
       if (vals.ctl) g.ctl = vals.ctl; else delete g.ctl;
       if (vals.mkt) g.mkt = vals.mkt; else delete g.mkt; // marketing rep: facilities without their own use it (mktOf)
@@ -975,7 +1031,7 @@ document.addEventListener('input', e => {
   }
   if (e.target.id === 'rq_fac') ui.confirmDup = false;
 });
-document.addEventListener('input', e => { if (e.target.id === 'rq_fac') { corpInfo(); redrawCovFac(); if (PRE_INFO.some(k => V('rq_pre_' + k))) redrawPreInfo('rq_preinfo', 'rq_pi_', rqKeys(), rqFacs()); } });
+document.addEventListener('input', e => { if (e.target.id === 'rq_fac') { corpInfo(); redrawCovFac(); redrawPrice(); if (PRE_INFO.some(k => V('rq_pre_' + k))) redrawPreInfo('rq_preinfo', 'rq_pi_', rqKeys(), rqFacs()); } });
 // facility page: a step marked done is unticked (it wasn't actually done)
 async function unmarkClick(box, k) {
   const id = ui.openFac, f = facById(id); if (!f) return;

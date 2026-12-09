@@ -31,6 +31,7 @@ const CT_COLS = [
   ['corp', 'Corporate', 'Blank or ? = not known yet (the transition lead finds it in FastCare). "none" = no corporate.', 'corps', 30],
   ['why', 'Reason for transition', 'Optional.', '', 30],
   ...AREAS.map(a => ['cov_' + a, a, 'Area of care. Blank or "Not sure" = asked later. Rows of the same corporate can differ: the most common answer becomes the corporate\'s, a different answer is for that facility only.', a === 'Supplements' ? 'covSupp' : 'cov', 18]),
+  ['price', 'Price table', 'Optional. For the whole corporate: every row of a corporate needs the same one, or blank. Leave blank if the corporate already has one in the app. Blank = asked later, as before.', '', 26],
   ['acct', 'Account manager', 'Optional. Pick from the list.', 'reps', 22],
   ['rep', 'Intake rep', 'Optional. Leave blank when the account manager is ' + '{AUTO}' + ' (picked at scheduling).', 'reps', 22],
   ['am', 'Transition lead', 'Optional.', 'leads', 22],
@@ -246,6 +247,10 @@ function ctCheck(out) {
     v.why = r.why;
     v.cov = {};
     AREAS.forEach(a => { const x = r['cov_' + a]; if (!x || lc(x) === 'not sure') return; const m = covOpts(a).find(o2 => lc(o2) === lc(x)); if (!m) E(a + ': "' + x + '" isn\'t an option (' + covOpts(a).join(', ') + ', Not sure).'); else v.cov[a] = m; });
+    v.price = String(r.price ?? '').trim();
+    if (v.price && v.unknown) E('"Price table" needs the corporate. Leave it blank: it\'s asked once the corporate is known.');
+    else if (v.price) { const pe = reqPriceProblem(v.group, v.price); if (pe) E('Price table: ' + pe); }
+    v.corpPrice = v.price;
     v.ctl = null;
     if (r.ctl && lc(String(r.ctl).trim()) === lc(USE_REG)) v.ctl = { useRegional: true };
     else if (r.ctl) { const L = 'Gentell WC Transition Lead email', hit = look[lc(r.ctl)]; if (!validEmail(r.ctl)) E(L + ': "' + r.ctl + '" isn\'t an email address.'); else if (hit === undefined) E(L + ': not looked up yet.'); else if (hit && hit.err) E(L + ': couldn\'t check the address book (' + hit.err + ').'); else if (!hit) E(L + ': ' + r.ctl + ' isn\'t in the company address book.'); else v.ctl = hit; }
@@ -291,6 +296,9 @@ function ctCheck(out) {
     // areas of care: the corporate keeps what it has in the app; blanks get the rows' most common answer. A row that differs is for that facility only.
     const corpCov = Object.assign(corpCovPick(a.map(o => o.v.cov)), (g && g.cov) || {});
     a.forEach(o => o.v.corpCov = corpCov);
+    const ps = [...new Set(a.map(o => o.v.price).filter(Boolean).map(lc))];
+    if (ps.length > 1) a.forEach(o => o.errs.push('"Price table" is for the whole corporate: rows of ' + a[0].v.group + ' have different ones (' + [...new Set(a.map(x => x.v.price).filter(Boolean))].join(', ') + '). Use 1, or leave the others blank.'));
+    else { const pr = (a.find(o => o.v.price) || { v: {} }).v.price || ''; a.forEach(o => o.v.corpPrice = pr); }
     const cs = [...new Set(a.map(o => !!o.v.pre.corp))]; if (cs.length > 1) a.forEach(o => o.errs.push('"Already done: Corporate set up in the portal" is for the whole corporate: every row of ' + a[0].v.group + ' needs the same answer.'));
   });
   return out;
@@ -326,7 +334,7 @@ function ctBuild(checked, ids) {
   st.reqs.push(req);
   const created = checked.map((o, i) => {
     const v = o.v;
-    if (v.group) { const g = ensureGroup(v.group, v.none); if (v.pre.corp && !g.price) g.existing = true; g.cov = Object.assign({}, v.corpCov || v.cov, g.cov || {}); }
+    if (v.group) { const g = ensureGroup(v.group, v.none); if (v.pre.corp && !g.price) g.existing = true; setReqPrice(g, v.corpPrice); g.cov = Object.assign({}, v.corpCov || v.cov, g.cov || {}); }
     const f = { id: ids[i], req: req.key, name: v.name, address: v.address, state: v.state, group: v.group ? grp(v.group).name : '', pendingCov: Object.assign({}, v.cov), rep: v.rep, clin: v.rep, am: v.am, acct: v.acct, contacts: [], requested: st.today, requester: me(), why: v.why, files: [], bulkRow: o.row };
     if (v.ctl) f.ctl = Object.assign({}, v.ctl);
     if (v.mkt) f.mkt = v.mkt;
@@ -408,7 +416,7 @@ function ctCard(o) {
   const i = v.info || {}, cc = v.corpCov || {}, cov = AREAS.map(a => a + ': ' + (v.cov[a] ? v.cov[a] + (cc[a] && cc[a] !== v.cov[a] ? ' (this facility only)' : '') : cc[a] ? cc[a] + ' (corporate\'s)' : 'not sure')).join(' · ');
   const repTxt = v.rep ? nameOf(v.rep) : isAutoAcct(v.acct) ? 'picked at scheduling' : (g && g.rep ? nameOf(g.rep) + ' (corporate rule)' : 'not picked: ' + roleName('rules') + ' picks');
   return `<div class="card ${o.errs.length ? 'bulkbad' : ''}" style="padding:10px"><div class="row" style="justify-content:space-between;align-items:baseline"><b>${esc(v.name || '(no name)')}</b><span class="meta">Row ${o.row}</span></div>${bulkMsgs(o)}
-  <div class="kv" style="margin-top:6px">${pv('Address', v.address ? esc(v.address) : '<span class="meta">none (found on the FastCare task)</span>')}${pv('Corporate', v.none ? esc(v.group) + ' <span class="tag">no corporate</span>' : v.unknown ? '<span class="meta">not known yet (FastCare task)</span>' : esc(v.group) + (g ? ' <span class="meta">(already in the app)</span>' : ' <span class="tag">new to the app</span>'))}${pv('Reason', esc(v.why) || '-')}${pv('Areas of care', esc(cov))}${pv('Account manager', esc(nameOf(v.acct)) || '-')}${pv('Intake rep', esc(repTxt))}${pv('Marketing rep', esc(mktName(v.mkt)) || 'None')}${pv('Transition lead', esc(nameOf(v.am)) || (g && g.am ? esc(nameOf(g.am)) + ' (corporate rule)' : '<span class="meta">' + esc(nameOf(fallbackOwner())) + ' (nobody picked)</span>'))}${pv('Gentell WC Transition Lead', v.ctl ? esc(ctlLabel(v.ctl)) : '<span class="meta">' + esc(roleName('rules')) + ' picks one</span>')}${pv('Already done', pre.length ? esc(pre.join(', ')) : '-')}${i.pn ? pv('Brightree name', esc(i.pn)) : ''}${i.gdd ? pv('GDD orders', esc(i.gdd) + (i.gddWh ? ' (' + esc(i.gddWh) + ')' : '')) : ''}${i.wound ? pv('Wound rep / regional', esc(i.wound.name) + ' / ' + esc(i.regional ? i.regional.name : '-')) : ''}${i.ord ? pv('Scheduled', 'Ordering ' + fmtS(i.ord) + ' · DOS ' + fmtS(i.dos) + ' · delivery ' + fmtS(i.del) + ' · enteral ' + esc(i.cad || 'Monthly')) : ''}${f && f.dates && !i.ord ? pv('Dates now', 'Ordering ' + fmtS(f.dates.ord) + ' · DOS ' + fmtS(f.dates.dos)) : ''}</div>${o.errs.length ? '' : bulkMade(o)}</div>`;
+  <div class="kv" style="margin-top:6px">${pv('Address', v.address ? esc(v.address) : '<span class="meta">none (found on the FastCare task)</span>')}${pv('Corporate', v.none ? esc(v.group) + ' <span class="tag">no corporate</span>' : v.unknown ? '<span class="meta">not known yet (FastCare task)</span>' : esc(v.group) + (g ? ' <span class="meta">(already in the app)</span>' : ' <span class="tag">new to the app</span>'))}${pv('Reason', esc(v.why) || '-')}${pv('Areas of care', esc(cov))}${v.corpPrice ? pv('Price table', esc(v.corpPrice) + ' <span class="meta">(whole corporate)</span>') : ''}${pv('Account manager', esc(nameOf(v.acct)) || '-')}${pv('Intake rep', esc(repTxt))}${pv('Marketing rep', esc(mktName(v.mkt)) || 'None')}${pv('Transition lead', esc(nameOf(v.am)) || (g && g.am ? esc(nameOf(g.am)) + ' (corporate rule)' : '<span class="meta">' + esc(nameOf(fallbackOwner())) + ' (nobody picked)</span>'))}${pv('Gentell WC Transition Lead', v.ctl ? esc(ctlLabel(v.ctl)) : '<span class="meta">' + esc(roleName('rules')) + ' picks one</span>')}${pv('Already done', pre.length ? esc(pre.join(', ')) : '-')}${i.pn ? pv('Brightree name', esc(i.pn)) : ''}${i.gdd ? pv('GDD orders', esc(i.gdd) + (i.gddWh ? ' (' + esc(i.gddWh) + ')' : '')) : ''}${i.wound ? pv('Wound rep / regional', esc(i.wound.name) + ' / ' + esc(i.regional ? i.regional.name : '-')) : ''}${i.ord ? pv('Scheduled', 'Ordering ' + fmtS(i.ord) + ' · DOS ' + fmtS(i.dos) + ' · delivery ' + fmtS(i.del) + ' · enteral ' + esc(i.cad || 'Monthly')) : ''}${f && f.dates && !i.ord ? pv('Dates now', 'Ordering ' + fmtS(f.dates.ord) + ' · DOS ' + fmtS(f.dates.dos)) : ''}</div>${o.errs.length ? '' : bulkMade(o)}</div>`;
 }
 function nfCard(o) {
   const v = o.v, d = ui.bulk.dry && ui.bulk.dry.byId[o.row], n = d ? d.obj : null;
