@@ -527,7 +527,7 @@ function mailStillValid(m) {
 }
 
 // ---------- tasks ----------
-const REPEATABLE = new Set(['CORP_NOTE', 'EMR_FIX', 'EMR_CHECK', 'LEAD_NOTE', 'PRICE', 'RULE', 'CONTACTS_PORTAL', 'GDD_PORTAL', 'E3_REPLY', 'ADDRESS', 'PORTAL_UPDATE', 'ESIGN_PORTAL', 'FAC_NOTICE']);
+const REPEATABLE = new Set(['CORP_NOTE', 'EMR_OWN', 'EMR_FIX', 'EMR_CHECK', 'LEAD_NOTE', 'PRICE', 'RULE', 'CONTACTS_PORTAL', 'GDD_PORTAL', 'E3_REPLY', 'ADDRESS', 'PORTAL_UPDATE', 'ESIGN_PORTAL', 'FAC_NOTICE']);
 function newTask(type, o) {
   const base = 't:' + type + ':' + (o.fac ? 'f' + o.fac : o.nf ? 'n' + o.nf : 'g' + lc(o.group));
   let key = base;
@@ -1414,7 +1414,7 @@ function run() {
           mail({ key: 'm:E5:' + t.key, code: 'E5', to: [t.assignee], task: t.key, cond: { task: t.key }, subject: 'Price table for ' + g.name, body: `<p>Hi ${esc(first(nameOf(t.assignee)))},</p><p>Which price table does <b>${esc(g.name)}</b> go on?</p>${areasTableHtml(g)}<p>Facilities: ${facsOfGroup(g.name).map(x => esc(facName(x))).join(', ')}.</p>` });
         }
       }
-      const gf = facsOfGroup(g.name).filter(x => !x.hold);
+      const gf = facsOfGroup(g.name).filter(x => !x.hold && !x.emrOwn); // own EMR login (Dec 11 2026): not on the corporate's EMR task
       if (!g.emr && !g.existing && !g.oldEmr && !gTask(g.name, 'EMR') && gf.length && gf.every(x => x.inPortal)) {
         const t = newTask('EMR', { group: g.name, assignee: roleEmail('emr'), facs: gf.map(x => x.id) });
         mail({ key: 'm:E7:' + t.key, code: 'E7', to: [t.assignee], cc: [am], task: t.key, cond: { task: t.key }, subject: 'EMR access: ' + g.name, body: `<p>Hi ${esc(first(nameOf(t.assignee)))},</p><p>We need EMR access for <b>${esc(g.name)}</b>. These are in the portal: ${gf.map(x => esc(facName(x))).join(', ')}.</p><p>Please enter "Emr", "Emr Username" and "Emr Password" on each one and save the QR code on the server in the "Authenticator" folder, named the username. Then mark the task done.</p>` });
@@ -1454,11 +1454,17 @@ function run() {
       const t = newTask('EMR_PORTAL', { fac: f.id, assignee: am, amTask: true });
       if (!done(t)) todo(t, 'EMR info for ' + facName(f), 'Put the EMR info for <b>' + esc(facName(f)) + '</b> in the portal, copied from another ' + esc(g.name) + ' facility, and check the access works.');
     }
+    // own EMR login (Dec 11 2026): Priscilla gets her own task for this facility once it's in Brightree (E7F)
+    if (f.emrOwn && !f.emrOwnDone && !preDone(f, 'emr') && f.inPortal && !f.hold && !tasksOf(f, 'EMR_OWN').some(t => !done(t) || t.parked)) {
+      const t = newTask('EMR_OWN', { fac: f.id, assignee: roleEmail('emr') });
+      mail({ key: 'm:E7F:' + t.key, code: 'E7F', to: [t.assignee], cc: [am], fac: f.id, task: t.key, cond: { task: t.key }, subject: 'EMR access: ' + facName(f) + ' (own login)',
+        body: `<p>Hi ${esc(first(nameOf(t.assignee)))},</p><p>We need EMR access for <b>${esc(facName(f))}</b>. It has its own EMR login, not the ${esc(g.name)} one. The facility is in the portal.</p><p>Please enter "Emr", "Emr Username" and "Emr Password" on it and save the QR code on the server in the "Authenticator" folder, named the username. Then mark the task done.</p>` });
+    }
     // "Access doesn't work for this facility": Priscilla gets a task (E7P)
     if (f.emrBad && !f.emrBad.task) {
       const t = newTask('EMR_FIX', { fac: f.id, assignee: roleEmail('emr') }); f.emrBad.task = t.key;
       mail({ key: 'm:E7P:' + t.key, code: 'E7P', to: [t.assignee], cc: [am], fac: f.id, task: t.key, cond: { task: t.key }, subject: 'EMR access problem: ' + facName(f),
-        body: `<p>Hi ${esc(first(nameOf(t.assignee)))},</p><p>${esc(f.emrBad.byName || 'The transition lead')} logged into the <b>${esc(g.name)}</b> EMR${g.emr ? ' (username ' + esc(g.emr) + ')' : ''}${f.emrBad.where ? ' ' + esc(f.emrBad.where) : ''} and can't get into <b>${esc(facName(f))}</b>. Please get it added to the login, then mark the task done.</p>` });
+        body: `<p>Hi ${esc(first(nameOf(t.assignee)))},</p>${f.emrOwn ? `<p>${esc(f.emrBad.byName || 'The transition lead')} logged into the EMR for <b>${esc(facName(f))}</b> with its own login${f.emrOwnUser ? ' (username ' + esc(f.emrOwnUser) + ')' : ''}${f.emrBad.where ? ' ' + esc(f.emrBad.where) : ''} and it doesn't work. Please fix the login, then mark the task done.</p>` : `<p>${esc(f.emrBad.byName || 'The transition lead')} logged into the <b>${esc(g.name)}</b> EMR${g.emr ? ' (username ' + esc(g.emr) + ')' : ''}${f.emrBad.where ? ' ' + esc(f.emrBad.where) : ''} and can't get into <b>${esc(facName(f))}</b>. Please get it added to the login, then mark the task done.</p>`}` });
     }
     {
       const fc = fTask(f, 'FASTCARE'), openCP = tasksOf(f, 'CONTACTS_PORTAL').some(t => !done(t));
@@ -1635,6 +1641,7 @@ function reopenTask(t, to, by, byName, force, quiet) {
   t.due = addWork(st.today, isAm(t.assignee) ? st.settings.amDays : st.settings.helperDays);
   // the pumps answer is what the task recorded; undo it so the portal setup shows "not checked yet" again
   if (t.type === 'PUMPS') { const f = facById(t.fac); if (f && f.pumps === 'checked') f.pumps = ''; }
+  if (t.type === 'EMR_OWN') { const f = facById(t.fac); if (f) { f.emrOwnDone = ''; f.emrChecked = ''; f.emrCheckDue = true; } }
   // portal setup done again covers every field, so any open "Update the portal" task isn't needed; the snapshot is retaken when it's done
   if (t.type === 'PORTAL_SETUP') { const f = facById(t.fac); if (f) { delete f.portalSnap; tasksOf(f, 'PORTAL_UPDATE').forEach(x => { if (!done(x)) { x.status = 'Not needed'; x.doneOn = st.today; } }); } }
   if (!(quiet && by === t.assignee)) mail({ key: 'm:E26:' + t.key + ':' + uid(), code: 'E26', to: [t.assignee], fac: t.fac, task: t.key, cond: { task: t.key },
@@ -1659,7 +1666,7 @@ function stepTasks(f, k) {
     case 'ct': return open(['CONTACTS_PORTAL']);
     case 'es': return [];
     case 'esp': return open(['ESIGN_PORTAL']);
-    case 'emr': return open(['EMR_ADD', 'EMR_PORTAL']);
+    case 'emr': return open(['EMR_ADD', 'EMR_PORTAL', 'EMR_OWN']);
     case 'ps': return open(['PORTAL_SETUP']);
     case 'sched': return open(['BRIGHTREE', 'SCHEDULE', 'ADDRESS']);
     case 'e1': return [];
@@ -1713,21 +1720,60 @@ function corpNote(g) {
   mail({ key: 'm:E13:' + t.key, code: 'E13', to: [t.assignee], task: t.key, cond: { task: t.key }, subject: 'To do: Corporate note for ' + g.name, body: `<p>Add the corporate note to <b>${esc(g.name)}</b> in the portal ("Corporates"):</p><p><i>${esc(CORP_NOTE_TEXT)}</i></p><p>Then mark the task done. Facilities in this corporate can't be marked scheduled until it's done.</p>` });
 }
 // open corporate tasks that have to be done before a facility's Schedule task can be marked done
-const corpBlockers = f => f && f.group ? st.tasks.filter(t => !t.fac && !t.nf && lc(t.group) === lc(f.group) && ['CORP_NOTE', 'EMR'].includes(t.type) && !done(t) && !t.archived) : [];
+const corpBlockers = f => f && f.group ? [...st.tasks.filter(t => !t.fac && !t.nf && lc(t.group) === lc(f.group) && ['CORP_NOTE', 'EMR'].includes(t.type) && !done(t) && !t.archived), ...tasksOf(f, 'EMR_OWN').filter(t => !done(t) && !t.archived)] : [];
 const emrLogin = g => !!(g && (g.emr || g.existing || g.oldEmr || done(lastGTask(g.name, 'EMR'))));
 // the newest corporate task of a type (EMR can be put back in the queue for a new login)
 function lastGTask(gname, type) { const ts = st.tasks.filter(t => !t.fac && !t.nf && lc(t.group) === lc(gname) && t.type === type); return ts[ts.length - 1]; }
-const emrCovered = f => { const g = G(f); return !!(g && (g.emrFacs || []).includes(f.id)); };
-const emrInfoIn = f => preDone(f, 'emr') || !!f.emrInfo || !!done(fTask(f, 'EMR_PORTAL')) || emrCovered(f);
+const emrCovered = f => { const g = G(f); return !f.emrOwn && !!(g && (g.emrFacs || []).includes(f.id)); };
+// own EMR login (Dec 11 2026): only Priscilla's "EMR access" task for this facility (or "EMR info in the portal" marked done) counts
+const emrInfoIn = f => f.emrOwn ? preDone(f, 'emr') || !!f.emrOwnDone : preDone(f, 'emr') || !!f.emrInfo || !!done(fTask(f, 'EMR_PORTAL')) || emrCovered(f);
 const emrPortalOpen = f => tasksOf(f, 'EMR_PORTAL').some(t => !done(t) && !t.parked);
 // the transition lead still has to put this facility's EMR info in the portal
-const emrLeadNeeds = f => !!f.group && emrLogin(G(f)) && !emrInfoIn(f) && !f.emrBad && !emrPortalOpen(f);
+const emrLeadNeeds = f => !f.emrOwn && !!f.group && emrLogin(G(f)) && !emrInfoIn(f) && !f.emrBad && !emrPortalOpen(f);
 // EMR access for this facility is in the portal and not waiting on Priscilla
 const emrReady = f => emrInfoIn(f) && !f.emrBad;
 // a facility of the same corporate to copy the EMR info from: one Priscilla did first, then any with the info in
 function emrFrom(f) {
-  const xs = facsOfGroup(f.group).filter(x => x.id !== f.id && !x.deleted).sort((a, b) => facName(a).localeCompare(facName(b)));
+  const xs = facsOfGroup(f.group).filter(x => x.id !== f.id && !x.deleted && !x.emrOwn).sort((a, b) => facName(a).localeCompare(facName(b)));
   return xs.find(emrCovered) || xs.find(x => emrInfoIn(x) && !x.emrBad) || null;
+}
+// the "Emr Username" for this facility: its own login, else the corporate's
+const emrUserOf = f => f.emrOwn ? (f.emrOwnUser || '') : ((G(f) || {}).emr || '');
+// "This facility has its own EMR login" ticked / unticked (Edit details). Ticked: off the corporate's EMR, Priscilla gets her own task
+// for it; what it had from the corporate's login is kept in f.emrOwn.was and comes back if it's unticked before she's done.
+function emrOwnProblem(f, on) {
+  if (on && (!f.group || G(f).standalone)) return 'Only a facility in a corporate can have its own EMR login.';
+  if (!on && f.emrOwn && (f.emrOwnDone || preDone(f, 'emr'))) return 'Priscilla already set up this facility\'s own EMR login' + (f.emrOwnUser ? ' (' + f.emrOwnUser + ')' : '') + ', so "Has its own EMR login" can\'t be unticked.';
+  return '';
+}
+function setEmrOwn(f, on, by, byName) {
+  const err = emrOwnProblem(f, on); if (err) return err;
+  if (!!f.emrOwn === !!on) return '';
+  const closed = [];
+  if (on) {
+    const pre = f.pre = normPre(f.pre);
+    const was = { emrInfo: f.emrInfo || '', emrInfoBy: f.emrInfoBy || '', emrChecked: f.emrChecked || '', emrCheckedBy: f.emrCheckedBy || '', emrCheckDue: !!f.emrCheckDue, emrBad: f.emrBad || null, preEmr: !!pre.emr };
+    f.emrOwn = { on: st.today, by, byName, was };
+    f.emrInfo = ''; f.emrChecked = ''; f.emrBad = null; delete pre.emr;
+    // the lead checks the new login once Priscilla's done (at portal setup, or "Check EMR access" if portal setup is done)
+    f.emrCheckDue = true;
+    // copy-from-the-corporate task: parked (comes back if unticked). Problem / check tasks were about the corporate's login.
+    tasksOf(f, 'EMR_PORTAL').forEach(t => { if (!done(t)) park(t); });
+    tasksOf(f, 'EMR_FIX').forEach(t => { if (!done(t)) { t.status = 'Not needed'; t.doneOn = st.today; closed.push(t); } });
+    tasksOf(f, 'EMR_CHECK').forEach(t => { if (!done(t)) { t.status = 'Not needed'; t.doneOn = st.today; closed.push(t); } });
+    // off the corporate's open EMR task (its list); she gets an E7U if it's unticked while that task is still open
+    const et = f.group && gTask(f.group, 'EMR'); if (et && !done(et) && et.facs) et.facs = et.facs.filter(x => x !== f.id);
+    if (closed.length) notifyClosed(f, closed, by, byName, () => 'marked it as having its own EMR login');
+  } else {
+    const w = f.emrOwn.was || {};
+    (f.emrOwnLog = f.emrOwnLog || []).push({ on: f.emrOwn.on, byName: f.emrOwn.byName, off: st.today, offBy: byName });
+    f.emrOwn = null;
+    f.emrInfo = w.emrInfo || ''; f.emrInfoBy = w.emrInfoBy || ''; f.emrChecked = w.emrChecked || ''; f.emrCheckedBy = w.emrCheckedBy || ''; f.emrCheckDue = !!w.emrCheckDue;
+    if (w.preEmr) { f.pre = normPre(f.pre); f.pre.emr = true; }
+    tasksOf(f, 'EMR_OWN').forEach(t => { if (!done(t)) { t.status = 'Not needed'; t.doneOn = st.today; closed.push(t); } });
+    if (closed.length) notifyClosed(f, closed, by, byName, () => 'unticked "Has its own EMR login" (it uses the ' + f.group + ' login)');
+  }
+  return '';
 }
 // was this facility in Brightree on that day? (no "Add to Brightree" task = it was in from the start)
 function inPortalBy(f, day) {
@@ -1795,13 +1841,13 @@ function notifyClosed(f, closed, by, byName, what) {
 // Marked by hand (request "Already done" / "Mark steps done"): the flag and what it set are undone, and the task it skipped is made.
 // Done through its task: that task goes back in the queue to the same person (E26). Emails go out the way they would have.
 // Blocked while a later step that relies on it is done, and when the app already sent the email the step stands for.
-const STEP_TYPES = { added: ['PORTAL_ADD'], pumps: ['PUMPS'], gdd: ['GDD'], wr: ['FASTCARE'], e3: ['E3_REPLY'], ct: ['CONTACTS_PORTAL'], esp: ['ESIGN_PORTAL'], emr: ['EMR_PORTAL'], ps: ['PORTAL_SETUP'], sched: ['SCHEDULE'], e2: ['CHICAGO_FOLLOW', 'FAC_NOTICE'] };
+const STEP_TYPES = { added: ['PORTAL_ADD'], pumps: ['PUMPS'], gdd: ['GDD'], wr: ['FASTCARE'], e3: ['E3_REPLY'], ct: ['CONTACTS_PORTAL'], esp: ['ESIGN_PORTAL'], emr: ['EMR_PORTAL', 'EMR_OWN'], ps: ['PORTAL_SETUP'], sched: ['SCHEDULE'], e2: ['CHICAGO_FOLLOW', 'FAC_NOTICE'] };
 // later steps that rely on this one: untick those first
 const STEP_LATER = { added: ['ps', 'emr', 'ct', 'esp'], e3: ['ct'], es: ['esp'], ps: ['sched'], e1: ['e2'] };
 // a later step counts only when it was really done (contacts / EMR / eSign show as done by themselves when there's nothing to add)
 function laterDone(f, x) {
   if (x === 'ct') return preDone(f, 'ct') || tasksOf(f, 'CONTACTS_PORTAL').some(t => t.status === 'Done');
-  if (x === 'emr') return preDone(f, 'emr') || !!done(fTask(f, 'EMR_PORTAL')) || !!f.emrInfo;
+  if (x === 'emr') return preDone(f, 'emr') || !!done(fTask(f, 'EMR_PORTAL')) || !!f.emrInfo || !!f.emrOwnDone;
   return stepIsDone(f, x);
 }
 const stepLabel = k => { const x = PRE_ITEMS.find(i => i[0] === k); return x ? x[1].split(' (')[0] : k; };
@@ -2069,6 +2115,7 @@ function editFacilityCheck(f, v) {
   if (v.addr && addressFormatProblem(v.addr)) errs.push(addressFormatProblem(v.addr));
   if (!v.noCorp && v.grp === 'New corporate…') { const ng = v.newCorp && grp(v.newCorp); if (!v.newCorp) errs.push('Type the new corporate name.'); else if (ng && ng.standalone) errs.push('"' + v.newCorp + '" is a facility with no corporate. Type a different corporate name.'); }
   if (btChanged(f, v) || btNew(f, v)) errs.push(btProblem(f, v));
+  if (v.emrOwn !== undefined && !!v.emrOwn !== !!f.emrOwn) errs.push(v.emrOwn && v.noCorp ? 'A facility with no corporate uses its own EMR login anyway. Untick "Has its own EMR login".' : emrOwnProblem(f, !!v.emrOwn));
   return errs.find(Boolean) || '';
 }
 function editFacility(f, v, by, byName) {
@@ -2104,6 +2151,7 @@ function editFacility(f, v, by, byName) {
     if (was || f.gddWh) mail({ key: 'm:E11:' + f.id + ':' + hash(was + '>' + f.gddWh), code: 'E11', to: [roleEmail('gddInfo')], cc: [amOf(f)], fac: f.id, link: 'none', subject: 'GDD changed: ' + facName(f), body: `<p>Hi ${esc(first(roleName('gddInfo')))},</p><p>FYI, ${esc(byName)} changed the GDD answer for <b>${esc(facName(f))}</b>: ${f.gddWh ? 'it\'s serviced through <b>' + esc(f.gddWh) + '</b>' : 'it\'s <b>not</b> serviced through GDD'}${was ? ' (it was ' + esc(was) + ')' : ''}.</p>` });
     if (!f.gddWh) tasksOf(f, 'GDD_PORTAL').forEach(t => { if (!done(t)) { t.status = 'Not needed'; t.doneOn = st.today; } });
   }
+  if (v.emrOwn !== undefined) setEmrOwn(f, !!v.emrOwn, by, byName);
   let btRes = null; if (btv) btRes = updateBt(f, btv, by, byName);
   // report dates typed in here before the report task: it closes
   if (btNew(f, v)) { f.bt = { lastEnt: v.le || '', lastOuts: v.lo || '', cadence: CAD_V[v.cad] || '4' }; if (v.none) f.bt.noDates = true; f.btAt = nowIso(); f.btBy = byName; closed.push(...closeFilled(f, ['BRIGHTREE'], by, byName)); }

@@ -14,7 +14,7 @@ const isLeadView = () => isAm(forWho());
 
 // short step names for cards (the full title is still on the task itself)
 const WSHORT = {
-  RULE: 'Pick the reps', AREAS: 'Areas of care', PRICE: 'Price table', CORP_NOTE: 'Corporate note', EMR: 'EMR access', EMR_ADD: 'EMR login', PORTAL_ADD: 'Add to Brightree',
+  RULE: 'Pick the reps', AREAS: 'Areas of care', PRICE: 'Price table', CORP_NOTE: 'Corporate note', EMR: 'EMR access', EMR_OWN: 'EMR access (own login)', EMR_ADD: 'EMR login', PORTAL_ADD: 'Add to Brightree',
   PUMPS: 'Pumps', GDD: 'GDD orders', GDD_PORTAL: 'GDD warehouse in portal', FASTCARE: 'FastCare', BRIGHTREE: 'Brightree report',
   PORTAL_SETUP: 'Portal setup', LEAD_NOTE: 'Changed after the handoff email', EMR_CHECK: 'Check EMR access', EMR_PORTAL: 'EMR info in portal', EMR_FIX: 'EMR access problem',
   CONTACTS_PORTAL: 'Contacts into portal', SCHEDULE: 'Schedule', ADDRESS: 'Address', ESIGN_PORTAL: 'eSign info into portal',
@@ -22,7 +22,7 @@ const WSHORT = {
   CHICAGO_FOLLOW: 'Chicago facility email', NF_SCHEDULE: 'Schedule', NF_REPS: 'Pick the reps', NF_RECAL: 'Fix the Ordering Calendar'
 };
 // the order the steps are usually done in (boxes in the panel and rows on a card follow it)
-const WORDER = ['RULE', 'AREAS', 'PRICE', 'CORP_NOTE', 'EMR', 'FASTCARE', 'ADDRESS', 'PORTAL_ADD', 'EMR_ADD', 'PUMPS', 'GDD', 'BRIGHTREE', 'PORTAL_SETUP', 'EMR_FIX', 'EMR_CHECK', 'EMR_PORTAL', 'GDD_PORTAL',
+const WORDER = ['RULE', 'AREAS', 'PRICE', 'CORP_NOTE', 'EMR', 'FASTCARE', 'ADDRESS', 'PORTAL_ADD', 'EMR_ADD', 'PUMPS', 'GDD', 'BRIGHTREE', 'PORTAL_SETUP', 'EMR_OWN', 'EMR_FIX', 'EMR_CHECK', 'EMR_PORTAL', 'GDD_PORTAL',
   'SCHEDULE', 'NF_REPS', 'NF_SCHEDULE', 'NF_RECAL', 'CHICAGO_FOLLOW', 'E3_REPLY', 'EMAIL3_FOLLOW', 'CONTACTS_PORTAL', 'ESIGN_PORTAL', 'FAC_NOTICE', 'PORTAL_UPDATE', 'LEAD_NOTE'];
 const wShort = t => WSHORT[t.type] || taskTitle(t);
 const wOrd = t => { const i = WORDER.indexOf(t.type); return i < 0 ? 99 : i; };
