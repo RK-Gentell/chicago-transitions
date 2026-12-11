@@ -400,3 +400,7 @@ Waiting tasks (`isWaiting`: `opensOn` after today) are left out of "My tasks", "
 - What it had from the corporate login (`emrInfo`, `emrChecked`, `emrBad`, "Already done" emr) moves into `f.emrOwn.was`; an open "EMR info in portal" is parked, an open EMR access problem / check closes (E25). Open `EMR_OWN` blocks the Schedule task (`corpBlockers`).
 - Unticking: only before Priscilla's done (or "EMR info in the portal" marked done). Restores `was`, closes her task (E25), logs `f.emrOwnLog`. Ticking again makes a new task (`EMR_OWN` is repeatable).
 - "Access doesn't work" on an own-login facility: E7P says the facility's own login doesn't work (Raizy approved). Unticking "EMR info in the portal" on one puts Priscilla's task back (E26).
+
+## Portal setup in the portal's order (Rucky, Dec 11 2026)
+- `portalForm` rows follow the portal screen: "Marketing Rep" after "Price Table"; "Auto-supply ENFIT adapter" after "Main Vendor"; areas of care in `PORTAL_AREAS` order (Enteral, Ostomy, Respiratory, Supplements, Urological, Wound Care; `AREAS` itself unchanged), then the wound rep + regional contacts box (`gtSetupBox`), then "Notes" and "General Info" (its own table, `notesRow`).
+- Area rows show just the area name: no `"CoverageType":` prefix and no "(this facility only)" (the lead types the value either way). The Supplements hint stays. "Update the portal" labels unchanged.
