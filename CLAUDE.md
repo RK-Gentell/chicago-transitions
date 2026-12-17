@@ -404,3 +404,6 @@ Waiting tasks (`isWaiting`: `opensOn` after today) are left out of "My tasks", "
 ## Portal setup in the portal's order (Rucky, Dec 11 2026)
 - `portalForm` rows follow the portal screen: "Marketing Rep" after "Price Table"; "Auto-supply ENFIT adapter" after "Main Vendor"; areas of care in `PORTAL_AREAS` order (Enteral, Ostomy, Respiratory, Supplements, Urological, Wound Care; `AREAS` itself unchanged), then the wound rep + regional contacts box (`gtSetupBox`), then "Notes" and "General Info" (its own table, `notesRow`).
 - Area rows show just the area name: no `"CoverageType":` prefix and no "(this facility only)" (the lead types the value either way). The Supplements hint stays. "Update the portal" labels unchanged.
+
+## Portal setup: no quotes, 2 rows moved (Rachel / Rucky, Dec 17 2026)
+- Portal setup task table (`portalForm`) labels have no quote marks ("Account Manager" → Account Manager; also "Notes and General Info"). "Marketing Rep" now comes after "Pricing Group"; "Auto-supply ENFIT adapter" after the 2 Ship Point rows. "Update the portal" labels (`PV_LABELS`) unchanged.

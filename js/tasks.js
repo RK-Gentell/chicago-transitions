@@ -399,15 +399,15 @@ const PORTAL_AREAS = ['Enteral', 'Ostomy', 'Respiratory', 'Supplements', 'Urolog
 function portalForm(f) {
   const g = FG(f), d = f.dates, rep = nameOf(f.rep);
   const nonCovEnt = g.cov.Enteral === 'Covered and Noncovered';
-  const rows = [['"Account Manager"', nameOf(acctOf(f)) || '(none picked. Pick one on the facility page)'], ['"Biller"', st.settings.biller], ['"Clinical Review"', nameOf(f.clin || f.rep) || 'Leave it for now (picked on the schedule task)'], ['"Insurance Specialist", "Intake Specialist"', autoPending(f) ? 'Leave it for now. It\'s picked automatically on the schedule task, and that task says to put it in.' : rep], ['"Price Table"', g.price ? g.price + ' (Amy usually fills it. Empty → type it)' : 'Already set up for this corporate. Leave it as it is.'], ['"Marketing Rep"', mktName(mktOf(f)) || 'None. Leave it blank'], ['"Pricing Group"', 'Placeholder Pricing Group'],
-    ['"Main Vendor"', f.gdd === 'Yes' ? f.gddWh : f.gdd === 'No' ? 'Not GDD. Leave it as it is' : 'Chris hasn\'t answered yet. Leave it. If he says GDD, you get a separate task'],
-    ['"Auto-supply ENFIT adapter"', nonCovEnt ? 'Check it if the pump is Kangaroo or Omni. Otherwise leave it' : 'Leave unchecked (enteral isn\'t non-covered)'],
-    ['"Emergency Supply Days"', '4'], ['"Ship Point"', String(d.ship) + ' (' + f.state + ')'], ['"Ship Point- United Ostomy, Fordmed"', String(d.shipOst || '')],
-    ['"Pump Brand"', 'Brand in the feed set name on the report (Cardinal KGR Omni Feed Set → Omni). No spike set on the report → from "Pump Tracking" (Eduardo: ' + (f.pumps === 'checked' ? 'checked ✓' : 'not checked yet') + ')'],
-    ['"Spike Set"', 'Item code on the report minus the 3-letter prefix + "-N" (CAR-BSPFF → BSPFF-N). None on the report → leave blank'], ['"Syringe"', 'ISE-N'], ['"Drainage Bag"', '10273-N'],
+  const rows = [['Account Manager', nameOf(acctOf(f)) || '(none picked. Pick one on the facility page)'], ['Biller', st.settings.biller], ['Clinical Review', nameOf(f.clin || f.rep) || 'Leave it for now (picked on the schedule task)'], ['Insurance Specialist, Intake Specialist', autoPending(f) ? 'Leave it for now. It\'s picked automatically on the schedule task, and that task says to put it in.' : rep], ['Price Table', g.price ? g.price + ' (Amy usually fills it. Empty → type it)' : 'Already set up for this corporate. Leave it as it is.'], ['Pricing Group', 'Placeholder Pricing Group'], ['Marketing Rep', mktName(mktOf(f)) || 'None. Leave it blank'],
+    ['Main Vendor', f.gdd === 'Yes' ? f.gddWh : f.gdd === 'No' ? 'Not GDD. Leave it as it is' : 'Chris hasn\'t answered yet. Leave it. If he says GDD, you get a separate task'],
+    ['Emergency Supply Days', '4'], ['Ship Point', String(d.ship) + ' (' + f.state + ')'], ['Ship Point- United Ostomy, Fordmed', String(d.shipOst || '')],
+    ['Auto-supply ENFIT adapter', nonCovEnt ? 'Check it if the pump is Kangaroo or Omni. Otherwise leave it' : 'Leave unchecked (enteral isn\'t non-covered)'],
+    ['Pump Brand', 'Brand in the feed set name on the report (Cardinal KGR Omni Feed Set → Omni). No spike set on the report → from "Pump Tracking" (Eduardo: ' + (f.pumps === 'checked' ? 'checked ✓' : 'not checked yet') + ')'],
+    ['Spike Set', 'Item code on the report minus the 3-letter prefix + "-N" (CAR-BSPFF → BSPFF-N). None on the report → leave blank'], ['Syringe', 'ISE-N'], ['Drainage Bag', '10273-N'],
     // areas of care in the portal's order (Rucky, Dec 11 2026), just the area name
     ...PORTAL_AREAS.map(a => [a, g.cov[a] + (a === 'Supplements' ? ' (report shows supplements sent → Facility Bulk Order)' : '')])];
-  const notesRow = [['"Notes" and "General Info"', 'Transition from Chicago / anything useful from the report (skip respiratory) / no spike set on the report → "Rep to find out which spike set they use at the first pump-fed patient"']];
+  const notesRow = [['Notes and General Info', 'Transition from Chicago / anything useful from the report (skip respiratory) / no spike set on the report → "Rep to find out which spike set they use at the first pump-fed patient"']];
   const tbl = rs => `<div class="tablewrap"><table class="vals">${rs.map(r => `<tr><td>${esc(r[0])}</td><td><b>${esc(r[1])}</b></td></tr>`).join('')}</table></div>`;
   const emrBox = `<div class="sect">EMR access</div>` + (f.emrBad ? `<div class="note">Waiting on Priscilla: the access didn't work for this facility (${fmt(f.emrBad.on)}). You'll get a "Check EMR access" task when she fixes it.</div>`
     : emrLeadNeeds(f) ? emrCopyInstr(f) + emrChecks(true)
