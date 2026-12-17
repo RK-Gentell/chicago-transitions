@@ -407,3 +407,6 @@ Waiting tasks (`isWaiting`: `opensOn` after today) are left out of "My tasks", "
 
 ## Portal setup: no quotes, 2 rows moved (Rachel / Rucky, Dec 17 2026)
 - Portal setup task table (`portalForm`) labels have no quote marks ("Account Manager" → Account Manager; also "Notes and General Info"). "Marketing Rep" now comes after "Pricing Group"; "Auto-supply ENFIT adapter" after the 2 Ship Point rows. "Update the portal" labels (`PV_LABELS`) unchanged.
+
+## "Update the portal": no quotes (Dec 17 2026)
+- `PV_LABELS` / `pvLabel` (the "Update the portal" task's Field column) have no quote marks either, to match portal setup. Areas show as "CoverageType: Enteral". Labels are worked out when the task is shown, so open tasks show the new labels; nothing saved changed.

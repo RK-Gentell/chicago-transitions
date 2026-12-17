@@ -2207,8 +2207,8 @@ function saveContacts(f, list, byName) {
 // ---------- "Update the portal" after the portal setup ----------
 // The values the transition lead typed into the portal at setup. A snapshot is taken when the portal setup is done; when any of them
 // changes later (facility page, corporate page, tracker, a rule), an "Update the portal" task lists what changed. Changing it back takes it off.
-const PV_LABELS = { acct: '"Account Manager"', mkt: '"Marketing Rep"', clin: '"Clinical Review"', rep: '"Insurance Specialist", "Intake Specialist"', price: '"Price Table"', vendor: '"Main Vendor"', ship: '"Ship Point"', shipOst: '"Ship Point- United Ostomy, Fordmed"', corp: 'Corporate', addr: 'Address (portal and Brightree)', 'gt:wound': 'Contact: "Gentell Wound & Product Specialist"', 'gt:regional': 'Contact: "Gentell Regional Manager"' };
-const pvLabel = k => PV_LABELS[k] || (k.startsWith('cov:') ? '"CoverageType": ' + k.slice(4) : k);
+const PV_LABELS = { acct: 'Account Manager', mkt: 'Marketing Rep', clin: 'Clinical Review', rep: 'Insurance Specialist, Intake Specialist', price: 'Price Table', vendor: 'Main Vendor', ship: 'Ship Point', shipOst: 'Ship Point- United Ostomy, Fordmed', corp: 'Corporate', addr: 'Address (portal and Brightree)', 'gt:wound': 'Contact: Gentell Wound & Product Specialist', 'gt:regional': 'Contact: Gentell Regional Manager' };
+const pvLabel = k => PV_LABELS[k] || (k.startsWith('cov:') ? 'CoverageType: ' + k.slice(4) : k);
 function portalVals(f) {
   const g = FG(f), o = { acct: nameOf(acctOf(f)), mkt: mktName(mktOf(f)), clin: nameOf(f.clin || f.rep), rep: nameOf(f.rep), price: G(f).price || '', vendor: f.gdd === 'Yes' ? (f.gddWh || '') : '',
     ship: String(shipOf(st.settings.shipEnt, f.state) || ''), shipOst: String(shipOf(st.settings.shipOst, f.state) || ''), corp: f.group || '', addr: f.address || '' };
